@@ -77,6 +77,12 @@ python3 tools/test_webkit.py        # WebKit（Safariエンジン）での同等
 
 結果は `docs/verification.md` にまとめています。
 
+## 公開（GitHub Pages）
+
+`main` ブランチのルートをそのまま GitHub Pages で配信しています（ビルド不要）。
+https://signlinkjp.github.io/tono-panic-game/
+ソース一式を別リポジトリで公開する場合も、同じように `main` のルートを Pages の公開元に指定すれば動きます。
+
 ## クレジット
 
 - 音声: **VOICEVOX**（キャラクター: 玄野武宏／ノーマル・ツンギレ）
