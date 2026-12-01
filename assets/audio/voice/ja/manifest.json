@@ -1,0 +1,20 @@
+{
+ "suspicious": {
+  "text": "おや？",
+  "speaker": 11,
+  "bytes": 14925,
+  "sha256": "ec6fe8c661f1"
+ },
+ "come-again": {
+  "text": "また来たか！",
+  "speaker": 11,
+  "bytes": 17805,
+  "sha256": "7aaed25127e9"
+ },
+ "defeat": {
+  "text": "ぐぬぬ…",
+  "speaker": 11,
+  "bytes": 13005,
+  "sha256": "3bec8cccfb80"
+ }
+}

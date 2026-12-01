@@ -1,0 +1,7 @@
+tools/shots/
+assets/sheets/
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+tmp/
