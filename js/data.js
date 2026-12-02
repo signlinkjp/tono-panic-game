@@ -1,14 +1,13 @@
-/* NIN×2 — game data (v0.4.0).
+/* NIN×2 — game data (v0.4.3).
  * Everything a designer tunes lives here: the three stages, their warden, the route
  * geometry, the sleep/telegraph timings and the things worth stealing.
  *
  * Geometry is expressed in fractions of the stage box (0..1): x across, y down. The
- * warden's `bottom` is where his feet / futon rest on the floor, `h` is his height, so
- * his box is  bottom-h .. bottom. Every ninja route ends just above that box, which is
- * what keeps the ninja from walking over him.
+ * warden's topReserve leaves space for collectibles; its h is a requested maximum.
+ * Routes curve through the lower floor and end in the upper side passages.
  */
 window.DATA = {
-  version: '0.4.2',
+  version: '0.4.3',
   title: 'NIN×2',
   subtitle: '',
 
@@ -39,17 +38,25 @@ window.DATA = {
   catchesToEliminate: 2,
   maxPlayers: 4,
 
+  // Castle uses the same reaction window as the temple while empty-handed
+  // and for low-value loot; higher loot shortens both the cue and the sleep gap.
+  castleAlert: {
+    1: { stir: [550, 700], sleep: [1200, 8000] },
+    2: { stir: [400, 550], sleep: [900, 5000] },
+    3: { stir: [240, 360], sleep: [650, 2600], firstWake: [650, 1200] }
+  },
+
   // ---- treasures (night castle) ----
   treasures: [
-    { id: 'koban',    points: 100,  tier: 0 },
-    { id: 'dango',    points: 150,  tier: 0 },
-    { id: 'scroll',   points: 250,  tier: 0 },
-    { id: 'vase',     points: 350,  tier: 1 },
-    { id: 'shuriken', points: 400,  tier: 1 },
-    { id: 'magatama', points: 500,  tier: 1 },
-    { id: 'fan',      points: 600,  tier: 1 },
-    { id: 'maneki',   points: 750,  tier: 2 },
-    { id: 'crown',    points: 1000, tier: 2 },
+    { id: 'koban',    points: 100,  tier: 1 },
+    { id: 'dango',    points: 150,  tier: 1 },
+    { id: 'scroll',   points: 250,  tier: 1 },
+    { id: 'vase',     points: 350,  tier: 2 },
+    { id: 'shuriken', points: 400,  tier: 2 },
+    { id: 'magatama', points: 500,  tier: 2 },
+    { id: 'fan',      points: 600,  tier: 2 },
+    { id: 'maneki',   points: 750,  tier: 3 },
+    { id: 'crown',    points: 1000, tier: 3 },
     { id: 'dragon',   points: 1500, tier: 3 }
   ],
   shelfOrder: ['koban', 'dango', 'scroll', 'vase', 'shuriken',
@@ -89,7 +96,7 @@ window.DATA = {
       // caught = back to the start, no elimination (beginner training)
       catchRule: 'reset',
       warden: {
-        kind: 'kunoichi', x: 0.5, bottom: 0.68, h: 0.36, aspect: 0.505,
+        kind: 'kunoichi', x: 0.5, topReserve: 0.115, h: 0.56, aspect: 0.505,
         poses: { away: 'kunoichi-back', stir: 'kunoichi-glance', alert: 'kunoichi-point', happy: 'kunoichi-front' },
         badge: { away: '🙈', stir: '❗', alert: '👀💢' },
         label: { away: 'wAwayKuno', stir: 'wStir', alert: 'wAlert' },
@@ -99,7 +106,7 @@ window.DATA = {
       },
       aim: {
         kind: 'scroll',
-        items: [{ x: 0.5, y: 0.15 }],
+        items: [{ x: 0.5, y: 0.08 }],
         restock: 700
       },
       unit: 'clear'
@@ -118,7 +125,7 @@ window.DATA = {
       // caught = back to the start, no elimination — keep stealing dango
       catchRule: 'reset',
       warden: {
-        kind: 'monk', x: 0.5, bottom: 0.72, h: 0.32, aspect: 0.92,
+        kind: 'monk', x: 0.5, topReserve: 0.115, h: 0.56, aspect: 0.92,
         poses: { away: 'monk-back', stir: 'monk-glare', alert: 'monk-point', happy: 'monk-laugh' },
         badge: { away: '🥁', stir: '❗', alert: '👀💢' },
         label: { away: 'wDrum', stir: 'wStir', alert: 'wAlert' },
@@ -128,7 +135,7 @@ window.DATA = {
       },
       aim: {
         kind: 'dango',
-        items: [{ x: 0.31, y: 0.295 }, { x: 0.5, y: 0.295 }, { x: 0.69, y: 0.295 }],
+        itemY: 0.075,
         restock: 1500
       },
       unit: 'dango'
@@ -147,7 +154,7 @@ window.DATA = {
       // two catches and you vanish in smoke
       catchRule: 'eliminate',
       warden: {
-        kind: 'lord', x: 0.5, bottom: 0.72, h: 0.30, aspect: 0.709,
+        kind: 'lord', x: 0.5, topReserve: 0.205, h: 0.56, aspect: 0.709,
         poses: { away: 'lord-sleep', stir: 'lord-stir', alert: 'lord-wake', happy: 'lord-laugh' },
         badge: { away: '💤', stir: '❗', alert: '👀💢' },
         label: { away: 'wSleep', stir: 'wStirLord', alert: 'wAlertLord' },
@@ -157,8 +164,8 @@ window.DATA = {
       },
       aim: {
         kind: 'shelf',
-        rows: [0.255, 0.345],
-        cols: [0.22, 0.36, 0.5, 0.64, 0.78],
+        rows: [0.055, 0.145],
+        cols: [0.13, 0.315, 0.5, 0.685, 0.87],
         order: ['koban', 'dango', 'scroll', 'vase', 'shuriken',
                 'magatama', 'fan', 'maneki', 'crown', 'dragon'],
         restock: 2200
