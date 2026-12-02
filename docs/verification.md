@@ -81,6 +81,15 @@ v0.3.0 の**ゲーム設計・3ステージ・縦画面・演出・音・VOICEVO
 `06-night-1p-aim` `06-night-4p-aim` `07-telegraph` `08-alert-caught` `09-alert-hidden` `10-dojo-clear`
 `11-temple-caught` `12-night-eliminated` `13-result` `14-landscape` `15-title-xxl` `16-temple-4p-xxl`
 
+## 公開確認（GitHub Pages）
+
+- 2026-12-02 11:55 JST、`main` へ push（`5c0396f`）後、`https://signlinkjp.github.io/tono-panic-game/` が **HTTP 200**。
+- ライブのHTMLに `class="ver">v0.4.0` が入り、`css/style.css` `js/game.js` `js/data.js` `js/i18n.js`
+  `assets/img/title-art.webp` `assets/img/bg-hall-opening.webp` `assets/img/ninja-black-tatami.webp`
+  `assets/img/ninja-red-win2.webp` `assets/img/treasure-dragon.webp` `assets/img/icon-192.png` `manifest.webmanifest` がすべて **200**。
+- ブラウザ（Chrome）でライブを開き、オープニング→タイトル（宝物帳10種）→「この設定ではじめる」→道場のプレイ画面（残り時間が減り、💤/👀💢のバッジが切り替わり、忍者の隠れポーズが出る）までを確認。
+- ライブのスクリーンショット: `downloads/tono-panic-v4-shots/17-live-title.png` `18-live-game.png`
+
 ## 検証環境についての注記（サンドボックス側の制約）
 
 - Chromium は `LD_LIBRARY_PATH=/workspace/.runtime/libs`（NSS/NSPR ほか）を渡して起動しています。
