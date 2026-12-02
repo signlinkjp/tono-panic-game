@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chromium checks for NIN×2 v0.4.2.
+"""Chromium checks for NIN×2 v0.4.3.
 
 Run from the project root:
     LD_LIBRARY_PATH=/workspace/.runtime/libs python3 tools/test_web.py
@@ -264,6 +264,9 @@ def run(pw):
                     cy = (r['w']['t'] + r['w']['b']) / 2
                     assert not (r['n']['l'] < cx < r['n']['r'] and r['n']['t'] < cy < r['n']['b']), \
                         f'{info["label"]} {players}P player {pi+1} covers the warden centre at p={step/20}'
+            if sid == 'noon-temple':
+                assert page.locator('.slot--dango').count() == players
+                assert page.locator('.slot--dango .slot__pts').all_text_contents() == [''] * players
             page.evaluate('()=>TONO.setP(0,1)')
             page.wait_for_timeout(150)
             if players in (1, 4) and sid in ('morning-dojo', 'night-castle'):
@@ -308,7 +311,7 @@ def run(pw):
     assert st['emoji'] == '❗' and st['label'], f'telegraph badge not filled {st}'
     assert 'stir' in st['warn'], f'warning frame did not light up {st}'
     assert float(st['ring']) > 0.5, f'telegraph ring is not shown {st}'
-    assert 450 <= st['dur'] <= 750, f'telegraph is outside 0.45-0.75 s: {st["dur"]}'
+    assert 550 <= st['dur'] <= 700, f'empty-handed castle must match temple: {st["dur"]}'
     shot('07-telegraph')
 
     # moving when the eyes open = caught
@@ -433,6 +436,30 @@ def run(pw):
     page.click('#btnQuit')
     page.wait_for_timeout(200)
 
+    # v0.4.3: shared castle level, immediate high-loot frequency and fallback.
+    start(page, 'night-castle', 2)
+    extend(page)
+    assert page.evaluate('()=>TONO.G.alert') == 1
+    page.evaluate('()=>{TONO.setP(0,1);TONO.tapAim(3);}')
+    assert page.evaluate('()=>TONO.G.players[0].carrying') == 'vase'
+    assert page.evaluate('()=>TONO.G.alert') == 2
+    page.evaluate('()=>{TONO.setP(1,1);TONO.tapAim(9);}')
+    assert page.evaluate('()=>TONO.G.players[1].carrying') == 'dragon'
+    assert page.evaluate('()=>TONO.G.alert') == 3
+    assert page.evaluate('()=>TONO.G.warden.nextAt-performance.now()') <= 1200
+    assert page.evaluate('()=>Array.from({length:30},()=>TONO.stirMs()).every(v=>v>=240&&v<=360)')
+    assert page.evaluate('()=>Array.from({length:30},()=>TONO.sleepGap()).every(v=>v>=650&&v<=2600)')
+    page.evaluate('()=>{TONO.G.players[1].p=0.0001;TONO.press(1);}')
+    page.wait_for_function('()=>TONO.G.players[1].score===1500', timeout=2000)
+    page.evaluate('()=>TONO.release(1)')
+    assert page.evaluate('()=>TONO.G.alert') == 2
+    page.evaluate('()=>{TONO.G.players[0].p=0.0001;TONO.press(0);}')
+    page.wait_for_function('()=>TONO.G.players[0].score===350', timeout=2000)
+    page.evaluate('()=>TONO.release(0)')
+    assert page.evaluate('()=>TONO.G.alert') == 1
+    page.click('#btnQuit')
+    page.wait_for_timeout(200)
+
     # night: treasure points, two catches = smoke
     start(page, 'night-castle', 2)
     extend(page)
@@ -475,7 +502,7 @@ def run(pw):
     page.set_viewport_size({'width': 390, 'height': 844})
     page.wait_for_timeout(300)
 
-    page.evaluate("()=>{localStorage.setItem('tono_settings_v1',JSON.stringify({lang:'ja',text:'l',bgm:false,se:false,voice:false,vibrate:false,reduceMotion:false}))}")
+    page.evaluate("()=>{localStorage.setItem('tono_settings_v1',JSON.stringify({lang:'ja',text:'l',textScaleVersion:2,bgm:false,se:false,voice:false,vibrate:false,reduceMotion:false}))}")
     page.reload()
     page.wait_for_timeout(800)
     page.click('#btnSkipOpening')

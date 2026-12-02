@@ -756,3 +756,16 @@ html.narrow-hud .stage-chip { max-width: 32vw; }
 
 /* Four-point shuriken is angled like the multiplication sign. */
 .brand-shuriken { transform: rotate(45deg); }
+
+/* v0.4.3: larger upper watch characters, safe side routes and three castle loot tiers. */
+.watcher img { width: var(--warden-w, auto); height: var(--warden-h, 140px); object-fit: contain; object-position: center bottom; }
+.route-guides { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
+.route-guides polyline { stroke-width: 1.6px; stroke-dasharray: 3 7; stroke-linecap: round; stroke-opacity: .38; }
+.slot img { max-width: var(--slot-w, 45px); object-fit: contain; }
+.slot[data-tier="1"] .slot__pts { background: linear-gradient(#f0ffe0,#acd579); }
+.slot[data-tier="2"] .slot__pts { background: linear-gradient(#fff1ae,#efb63f); }
+.slot[data-tier="3"] .slot__pts { background: linear-gradient(#ffd0b8,#ff8a5c); }
+html[data-stage="night-castle"] .alert-dots i:nth-child(4) { display: none; }
+html[data-stage="night-castle"] .slot { padding: 1px 2px; gap: 0; }
+html[data-stage="night-castle"] .slot__pts { font-size: clamp(8px, calc(var(--stage-h) * .017 * var(--text-scale)), 14px); padding: .05em .3em; }
+.slot--dango .slot__pts { display: none; }
