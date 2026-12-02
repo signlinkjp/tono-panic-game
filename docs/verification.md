@@ -23,6 +23,12 @@
 - 生成画はチェッカー背景付きの不透明RGBだったため、元画像の下顔（鼻下〜アゴ）だけを楕円マスクで合成し、元の α チャンネルはバイト単位で維持（4枚とも α 差分 0、サイズ・内容 bbox も不変）。
 - ゲーム内（夜のお城・寝ている／むくり／起きた／笑い）で実画面を確認し、口元・ポーズ・表情が崩れていないこと、透過が保たれていることを目視確認した。
 
+### App Store 提出（Build 107, 2026-12-02）
+
+- タイトル画面の英語バッジ（Beginner / Intermediate / Advanced）が単語の途中で折り返されていたため、`.stage-card__diff` を nowrap に修正。`python3 tools/test_web.py` は ALL CHECKS PASSED。
+- リポジトリ直下に `privacy.html`（日英）を追加。GitHub Pages で 200 を確認し、App Store のプライバシーURLに使用。
+- この2点を含む **Build 107** を TestFlight へアップロード（run `46899207653`、`UPLOAD SUCCEEDED`）。ASC で `VALID` を確認し、バージョン 1.0 に紐づけて審査提出（2026-12-02 23:23 JST, `WAITING_FOR_REVIEW`）。IAP `NIN×2 PRO` も同時提出。
+
 ### TestFlight Build 106（2026-12-02）
 
 - ワークフロー `ios-testflight.yml` run #6（`signing=manual`, `upload=yes`）→ IPA 書き出し・`UPLOAD SUCCEEDED with no errors`（警告は将来のSDK必須化のみ）。
