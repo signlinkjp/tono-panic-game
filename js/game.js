@@ -683,7 +683,7 @@
   }
 
   function resetWarden(initial) {
-    G.warden = { state: 'away', until: 0, dur: 0, nextAt: now() + (G.stage.aim.kind === 'shelf' ? sleepGap() : rand(1600, 2600)), cycles: 0, seeded: !!initial };
+    G.warden = { state: 'away', until: 0, dur: 0, nextAt: now() + (G.stage.aim.kind !== 'scroll' ? sleepGap() : rand(1600, 2600)), cycles: 0, seeded: !!initial };
     Audio.setTension(G.alert);
     paintWarden(true);
     stopMokugyo();
@@ -774,6 +774,7 @@
     p.stunnedUntil = now() + DATA.wakeCatchStun;
     p.pose = 'panic'; p.poseUntil = G.now + 900;
     p.hidden = false;
+    const pt = p.route ? pointAt(p.route, p.p) : { x: p.laneX || 0.5, y: G.stage.exitY };
     if (p.carrying) {
       const aim = G.aims.find((a) => a.id === p.carrying);
       if (aim) { aim.state = 'gone'; paintAim(aim); setTimeout(() => { aim.state = 'ready'; paintAim(aim); }, G.stage.aim.restock); }
@@ -783,7 +784,6 @@
       toast(T('confiscated'), 1000);
     }
     if (audioReady) Audio.sfx.caught();
-    const pt = p.route ? pointAt(p.route, p.p) : { x: p.laneX || 0.5, y: G.stage.exitY };
     popAt(pt.x * 100, pt.y * 100, cause === 'tap' ? T('caughtWake') : T('caught'), '#ff8a7a');
     vibrate(70);
     p.el.classList.add('caught');
