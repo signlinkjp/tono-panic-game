@@ -1,0 +1,25 @@
+{
+  "name": "nin2",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "NIN×2 — 長押しでしのび足する和風パーティーゲーム（Capacitor 8 / iOS）",
+  "license": "UNLICENSED",
+  "scripts": {
+    "www": "node tools/make-www.mjs",
+    "ios:sync": "node tools/make-www.mjs && npx cap sync ios",
+    "ios:add": "npx cap add ios",
+    "ios:open": "npx cap open ios",
+    "serve": "python3 -m http.server 8080"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.6.2",
+    "@capacitor/ios": "8.6.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.2"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

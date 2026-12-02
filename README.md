@@ -1,4 +1,4 @@
-# NIN×2v0.4.2
+# NIN×2（ニン×ニン）v0.4.2
 
 ## v0.4.2 変更点
 - タイトルを NIN×2 に変更。ロゴ中央は独自の手裏剣SVG。従来の公開URLを維持。
@@ -88,6 +88,35 @@ v0.3.0 で**朝・昼・夜の3ステージ制**になりました。タイト�
 - VOICEVOX 音声はすべて `fetch` + `decodeAudioData` で事前デコードした `AudioBufferSourceNode` として Web Audio API だけで再生（`<audio>` 要素を使わない）。
 - `visibilitychange` / `pageshow` / `focus` / 画面タップのたびに `AudioContext` の状態を確認して自動復帰。
 
+## iOS アプリ（Capacitor 8 / TestFlight）
+
+Web 版と同じファイルをそのまま WKWebView で包んでいます（`IAI!!`・`T-maks Game Box` と同じ Capacitor 8.6.2 構成）。
+
+| 項目 | 値 |
+|---|---|
+| Bundle ID | `jp.signlink.nin2` |
+| アプリ表示名 | `NIN×2`（`CFBundleDisplayName` / `appName`） |
+| マーケティング版 / ビルド | `1.0.0` / `1`（CI では run number + 100） |
+| 画面 | 縦向き固定（iPhone・iPad とも `UIInterfaceOrientationPortrait`、`UIRequiresFullScreen`） |
+| Web の配信元 | `www/`（`npm run www` でリポジトリ直下から生成。Pages は従来どおり直下を配信） |
+| アイコン | `assets/img/icon-1024.png`（紋章）→ `AppIcon-512@2x.png`（1024×1024・非透過） |
+| スプラッシュ | 同じ紋章を生成り（`#fff7de`）に置いた 2732×2732 |
+
+```sh
+npm ci
+npm run www            # 直下の index.html / css / js / assets → www/
+npx cap sync ios       # www/ を ios/App/App/public へ
+npx cap open ios       # Xcode で実機ビルド
+```
+
+CI は `.github/workflows/ios-testflight.yml`（`docs/ios-testflight.yml` と同一）。**`workflow_dispatch` のみ**で、push では一切走りません。
+
+- GitHub → Actions →「NIN×2 iOS TestFlight」→ Run workflow
+  - `signing` = manual / `upload` = yes（TestFlight へ配信）または no（署名済み IPA の作成まで）
+- Secrets（リポジトリの Settings → Secrets and variables → Actions）:
+  `APP_STORE_CONNECT_KEY_ID` / `APP_STORE_CONNECT_ISSUER_ID` / `APP_STORE_CONNECT_PRIVATE_KEY` / `IOS_TEAM_ID` / `IOS_DIST_CERT_P12_BASE64` / `IOS_DIST_CERT_PASSWORD` / `IOS_PROVISIONING_PROFILE_NAME`（任意で `IOS_PROVISIONING_PROFILE_BASE64`）
+- TestFlight へ上げる前に、App Store Connect で **新規App**（iOS / 名前 `NIN×2` / Bundle ID `jp.signlink.nin2`）を作っておく必要があります。
+
 ## ファイル構成
 
 ```
@@ -102,7 +131,12 @@ assets/img/           忍者4色×16ポーズ・殿様3ポーズ・くノ一4ポ
 assets/audio/voice/ja VOICEVOXで生成した音声（MP3・32本）
 assets/fonts/         YujiBoku（SIL OFL）とサブセット版
 tools/                素材生成・切り抜き・検証スクリプト（製品には不要）
-docs/                 検証記録
+docs/                 検証記録・iOS ワークフローの控え
+package.json          Capacitor 8.6.2（iOS）
+capacitor.config.json appId `jp.signlink.nin2` / appName `NIN×2` / webDir `www`
+ios/                  Xcode プロジェクト（AppIcon・Splash・Info.plist）
+tools/make-www.mjs    直下のWeb一式から www/ を作る（`npm run www`）
+.github/workflows/    ios-testflight.yml（手動実行のみ）
 ```
 
 ## ローカルで動かす

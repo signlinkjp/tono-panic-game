@@ -1,0 +1,10 @@
+{
+  "appId": "jp.signlink.nin2",
+  "appName": "NIN×2",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#fff7de",
+    "scrollEnabled": false
+  }
+}
