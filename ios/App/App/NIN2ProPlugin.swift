@@ -190,3 +190,18 @@ public class NIN2ProPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 }
+
+/**
+ * The app's one Capacitor view controller.
+ *
+ * A plugin that lives in the app target is not part of the generated
+ * `packageClassList` in capacitor.config.json, so it must be handed to the
+ * bridge here — before the WebView loads the first page. Without this line
+ * `Capacitor.Plugins.NIN2Pro` would be undefined and the PRO sheet would fall
+ * back to the web note on a real device.
+ */
+final class NIN2BridgeViewController: CAPBridgeViewController {
+    override func capacitorDidLoad() {
+        bridge?.registerPluginInstance(NIN2ProPlugin())
+    }
+}
