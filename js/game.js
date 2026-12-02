@@ -1,4 +1,4 @@
-/* TONO PANIC!! v0.4.0 — game logic.
+/* NIN×NIN v0.4.1 — game logic.
  * The match state lives in one plain object (G) and is drawn by a single rAF loop, so an
  * online mode can later share the same state without touching the DOM code.
  *
@@ -31,7 +31,7 @@
   const STORE_BEST = 'tono_best_v3';
   const STORE_LAST = 'tono_last_v3';
 
-  const DEFAULTS = { lang: 'ja', text: 's', bgm: true, se: true, voice: true, vibrate: true, reduceMotion: false };
+  const DEFAULTS = { lang: 'ja', text: 's', textScaleVersion: 0, bgm: true, se: true, voice: true, vibrate: true, reduceMotion: false };
 
   function detectLang() {
     const n = (navigator.language || 'ja').toLowerCase();
@@ -44,6 +44,11 @@
 
   const S = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(STORE_SETTINGS) || '{}'));
   if (!I18N.t[S.lang]) S.lang = detectLang();
+  // The old XL (26px) is now Standard; preserve every non-text setting.
+  if (S.textScaleVersion !== 2 || !['s','m','l'].includes(S.text)) {
+    S.text = 's'; S.textScaleVersion = 2;
+    localStorage.setItem(STORE_SETTINGS, JSON.stringify(S));
+  }
 
   // best records are kept per stage+time limit: { 'noon-temple/60': 12, ... }
   const best = JSON.parse(localStorage.getItem(STORE_BEST) || '{}');
@@ -388,16 +393,21 @@
     if (!G.stage) return { left: 0.39, right: 0.61, top: 0.55, bottom: 0.8, cx: 0.5 };
     const W = stageEl.clientWidth || 390, H = stageEl.clientHeight || 560;
     const w = G.stage.warden;
-    const hpx = H * w.h, wpx = hpx * w.aspect;
-    const halfW = (wpx / 2) / W;
-    return { left: w.x - halfW, right: w.x + halfW, top: w.bottom - w.h, bottom: w.bottom, cx: w.x, halfW };
+    // Reserve room for both ninja side routes and the warden's 14% alert animation.
+    const ninjaHalf = H * DATA.ninjaH * DATA.ninjaAspect / (2 * W);
+    const reserve = G.mode >= 3 ? 0.05 : 0;
+    const maxHalf = Math.max(0.08, 0.5 - 2 * ninjaHalf - 0.022 - reserve - 0.008) / 1.16;
+    const h = Math.min(w.h, maxHalf * 2 * W / (H * w.aspect));
+    const halfW = H * h * w.aspect / (2 * W);
+    const top = w.bottom - w.h; // preserve the upper anchor if the sprite must shrink
+    return { left: w.x - halfW, right: w.x + halfW, top, bottom: top + h, cx: w.x, halfW, h };
   }
 
   // Where the ninja's feet may stand: just above the warden's head, never on him.
   function arriveY() {
     const b = wardenBox();
-    // leave room for the state badge that floats over the warden's head
-    return b.top - 0.052;
+    // leave room for the enlarged warden's alert animation
+    return b.top - Math.max(0.052, b.h * 0.16);
   }
 
   function computeLanes(n) {
@@ -405,7 +415,7 @@
     const b = wardenBox();
     const ninjaHalf = (H * DATA.ninjaH * DATA.ninjaAspect / 2) / W;
     const gap = 0.022;
-    const innerR = b.right + ninjaHalf + gap;
+    const innerR = b.cx + b.halfW * 1.16 + ninjaHalf + gap;
     const outerR = Math.min(1 - ninjaHalf - 0.008, innerR + 0.115);
     const R = innerR, L = 1 - innerR, OR = outerR, OL = 1 - outerR;
     const byCount = {
@@ -473,13 +483,14 @@
     $('#stageBg').style.backgroundImage = `url(${G.stage.bg})`;
 
     const w = G.stage.warden;
-    watcherEl.style.left = (w.x * 100) + '%';
-    watcherEl.style.top = (w.bottom * 100) + '%';
-    watcherEl.style.setProperty('--warden-h', (H * w.h).toFixed(1) + 'px');
     const b = wardenBox();
-    // the badge sits just above the warden's head and is drawn above the ninjas
+    watcherEl.style.left = (w.x * 100) + '%';
+    watcherEl.style.top = (b.bottom * 100) + '%';
+    watcherEl.style.setProperty('--warden-h', (H * b.h).toFixed(1) + 'px');
+    // Keep the warning below the enlarged watcher, clear of the collectible shelf.
     badgeEl.style.left = (w.x * 100) + '%';
-    badgeEl.style.top = ((b.top - 0.012) * 100) + '%';
+    badgeEl.style.top = ((b.bottom + 0.016) * 100) + '%';
+    $('#watcherCry').style.top = (Math.min(0.92, b.bottom + 0.21) * 100) + '%';
 
     G.aims.forEach((a) => {
       a.el.style.left = (a.x * 100) + '%';
