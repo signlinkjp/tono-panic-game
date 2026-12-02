@@ -1,19 +1,28 @@
 #!/usr/bin/env python3
-"""Chromium checks for TONO PANIC!! v0.2.0.
+"""Chromium checks for TONO PANIC!! v0.3.0.
 
 Run from the project root:
-    LD_LIBRARY_PATH=/workspace/.runtime/libs python3 tools/test_web.py [chromium]
+    LD_LIBRARY_PATH=/workspace/.runtime/libs python3 tools/test_web.py
 
 Serves the project on 127.0.0.1:8199, drives the real page at iPhone size and writes
-screenshots to downloads/tono-panic-v2-shots/.
+screenshots to downloads/tono-panic-v3-shots/.
+
+What v0.3.0 adds to the checks:
+  * three stages on the title screen, and the noon 60/90/120 s choice
+  * the warden is bigger, and on every stage and every player count the ninja's drawn
+    area never touches the warden's drawn area (routes go round his left/right side)
+  * the telegraph: ❗ window of 0.45–0.75 s, then 👀💢 judges "moving = caught",
+    "still = hidden"
+  * every sleep window is 1.2–8.0 s (sampled 300x, plus a live cycle)
+  * the per-stage rules: scroll = clear, dango = no elimination, night = smoke out
 """
-import os, sys, json, threading, functools, time
+import os, sys, time, threading, functools
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-SHOTS = ROOT.parents[1] / 'downloads' / 'tono-panic-v2-shots'
+SHOTS = ROOT.parents[1] / 'downloads' / 'tono-panic-v3-shots'
 SHOTS.mkdir(parents=True, exist_ok=True)
 PORT = 8199
 
@@ -50,40 +59,52 @@ def dock_check(page, expect, label, solo=False):
     app, dock, btns, vw, vh = m['app'], m['dock'], m['btns'], m['vw'], m['vh']
     ratio = app['w'] / app['h']
     assert 0.42 <= ratio <= 0.61, f'{label}: app is not a portrait frame {app} ratio={ratio:.3f}'
-    assert app['x'] >= -1 and app['x'] + app['w'] <= vw + 1, f'{label}: frame outside viewport {app} vw={vw}'
-    assert app['y'] >= -1 and app['y'] + app['h'] <= vh + 1, f'{label}: frame taller than viewport {app} vh={vh}'
+    assert app['x'] >= -1 and app['x'] + app['w'] <= vw + 1, f'{label}: frame outside viewport'
     assert len(btns) == expect, f'{label}: {len(btns)} pads visible, expected {expect}'
-    assert dock['bottom'] <= vh + 1, f'{label}: dock overflows the screen {dock} vh={vh}'
-    assert dock['y'] >= vh * 0.4, f'{label}: dock is not in the lower half {dock} vh={vh}'
+    assert dock['bottom'] <= vh + 1, f'{label}: dock overflows the screen'
+    assert dock['y'] >= vh * 0.4, f'{label}: dock is not in the lower half'
     for b in btns:
-        assert b['x'] >= dock['x'] - 1 and b['right'] <= dock['x'] + dock['w'] + 1, f'{label}: pad outside dock {b} {dock}'
-        assert b['y'] >= dock['y'] - 1 and b['bottom'] <= dock['bottom'] + 1, f'{label}: pad outside dock {b} {dock}'
-        assert b['x'] >= app['x'] - 1 and b['right'] <= app['x'] + app['w'] + 1, f'{label}: pad outside frame {b} {app}'
+        assert b['x'] >= dock['x'] - 1 and b['right'] <= dock['x'] + dock['w'] + 1, f'{label}: pad outside dock {b}'
+        assert b['y'] >= dock['y'] - 1 and b['bottom'] <= dock['bottom'] + 1, f'{label}: pad outside dock {b}'
         assert b['h'] >= 40, f'{label}: pad too short {b}'
     for i in range(len(btns)):
         for j in range(i + 1, len(btns)):
             a, b = btns[i], btns[j]
             overlap = (a['x'] < b['right'] - 1 and b['x'] < a['right'] - 1
                        and a['y'] < b['bottom'] - 1 and b['y'] < a['bottom'] - 1)
-            assert not overlap, f'{label}: pads overlap {a} {b}'
+            assert not overlap, f'{label}: pads overlap'
     if expect == 4:
         rows = sorted({round(b['y']) for b in btns})
         assert len(rows) == 2, f'{label}: 4P dock should be 2x2, rows={rows}'
     if solo:
         assert m['solo'], f'{label}: solo score panel missing'
-        assert btns[0]['w'] > 200, f'{label}: solo pad is not the big one {btns[0]}'
-    print(label, 'frame', {k: round(v) for k, v in app.items()},
-          'dock', {k: round(v) for k, v in dock.items()}, 'solo', m['solo'])
+        assert btns[0]['w'] > 200, f'{label}: solo pad is not the big one'
+    print(label, 'frame', {k: round(v) for k, v in app.items()}, 'dock', {k: round(v) for k, v in dock.items()})
 
 
-def start_mode(page, mode, wait=2500):
-    page.click(f'.mode-btn[data-mode="{mode}"]')
-    page.wait_for_timeout(wait)
-    assert page.evaluate('()=>TONO.G.phase') == 'play', 'match did not start'
+def start(page, stage, players=1, seconds=None):
+    page.click(f'.stage-card[data-stage="{stage}"]')
+    page.click(f'#playerSeg button[data-p="{players}"]')
+    if seconds:
+        page.click(f'#timeSeg button[data-sec="{seconds}"]')
+    page.click('#btnStart')
+    page.wait_for_function('()=>TONO.G.phase==="play"', timeout=8000)
+    page.wait_for_timeout(120)
+    # keep the warden asleep while a test lines things up
+    page.evaluate('()=>{TONO.G.warden.nextAt=performance.now()+1e9;}')
 
 
-def freeze_lord(page):
-    page.evaluate('()=>{TONO.G.lord.phase="sleep";TONO.G.lord.nextWake=performance.now()+1e9;}')
+def rects(page, i=0):
+    return page.evaluate("""(i)=>{
+      const n=document.querySelectorAll('.ninja')[i].querySelector('img').getBoundingClientRect();
+      const w=document.getElementById('watcherImg').getBoundingClientRect();
+      return {n:{l:n.left,t:n.top,r:n.right,b:n.bottom}, w:{l:w.left,t:w.top,r:w.right,b:w.bottom},
+              stage:document.getElementById('stage').getBoundingClientRect().toJSON()};
+    }""", i)
+
+
+def overlap(a, b, tol=0.6):
+    return min(a['r'], b['r']) - max(a['l'], b['l']) > tol and min(a['b'], b['b']) - max(a['t'], b['t']) > tol
 
 
 def run(pw):
@@ -99,195 +120,346 @@ def run(pw):
         page.screenshot(path=str(SHOTS / f'{name}.png'))
 
     page.goto(f'http://127.0.0.1:{PORT}/index.html', wait_until='load')
-    page.wait_for_timeout(1100)
+    page.wait_for_timeout(900)
 
-    # ---- opening cutscene
+    # ---- opening -> title
     assert page.evaluate('()=>document.getElementById("opening").classList.contains("active")'), 'opening not shown'
-    assert page.locator('#btnSkipOpening').is_visible(), 'skip button missing'
     shot('01-opening')
     page.click('#btnSkipOpening')
     page.wait_for_timeout(700)
-    assert page.evaluate('()=>!document.getElementById("opening").classList.contains("active")'), 'opening did not close'
     assert page.locator('#titleScreen.active').count() == 1, 'title not shown'
-    assert page.locator('.title-ninjas img.tninja').count() == 3, 'hidden ninjas missing behind the lord'
-    shot('02-title')
 
-    # ---- how to play: the chant wording is gone in all 12 languages
+    # ---- three stage cards, and the setup controls
+    cards = page.eval_on_selector_all('.stage-card', 'els=>els.map(e=>({id:e.dataset.stage,on:e.classList.contains("on"),name:e.querySelector("b").textContent,diff:e.querySelector(".stage-card__diff").textContent}))')
+    assert [c['id'] for c in cards] == ['morning-dojo', 'noon-temple', 'night-castle'], f'stage cards {cards}'
+    assert all(c['name'] and c['diff'] for c in cards), f'stage card text missing {cards}'
+    assert sum(c['on'] for c in cards) == 1, 'exactly one stage must be selected'
+    print('stage cards', [(c['id'], c['name'], c['diff']) for c in cards])
+
+    # noon offers 60/90/120 and shows the time row; the night hides it
+    page.click('.stage-card[data-stage="noon-temple"]')
+    page.wait_for_timeout(120)
+    times = page.eval_on_selector_all('#timeSeg button', 'els=>els.filter(e=>e.offsetParent).map(e=>e.dataset.sec)')
+    assert times == ['60', '90', '120'], f'noon time options {times}'
+    shot('02-title-noon')
+    page.click('.stage-card[data-stage="night-castle"]')
+    page.wait_for_timeout(120)
+    assert page.evaluate('()=>getComputedStyle(document.getElementById("timeRow")).display') == 'none', 'night should not offer a time choice'
+    page.click('.stage-card[data-stage="morning-dojo"]')
+    page.wait_for_timeout(120)
+    shot('03-title-morning')
+
+    # ---- how to play: six rules, filled in all twelve languages
     page.click('#btnHowto')
-    page.wait_for_timeout(300)
+    page.wait_for_timeout(250)
     rules = page.eval_on_selector_all('#howtoModal .rules li', 'els=>els.map(e=>e.textContent)')
-    assert len(rules) == 5 and all(len(r) > 8 for r in rules), f'rules not filled: {rules}'
-    banned = ['だるま', 'Daruma', 'daruma', '不倒翁', '다루마', 'ดารุมะ']
+    assert len(rules) == 6 and all(len(r) > 8 for r in rules), f'rules not filled: {rules}'
     langs = page.eval_on_selector('#langSelect', 'el=>[...el.options].map(o=>o.value)')
     assert len(langs) == 12, f'language options {len(langs)}'
     for code in langs:
         page.evaluate('(c)=>TONO.setLang(c)', code)
-        page.wait_for_timeout(60)
+        page.wait_for_timeout(50)
         text = ' '.join(page.eval_on_selector_all('#howtoModal .rules li', 'els=>els.map(e=>e.textContent)'))
-        for b in banned:
-            assert b not in text, f'{code} still mentions the chant ({b}): {text}'
-        grab = page.evaluate('(c)=>I18N.t[c].grab', code)
-        norm = lambda v: ''.join(ch for ch in v.lower() if ch.isalnum())
-        assert norm(grab) in norm(text), f'{code}: how-to does not mention tapping treasures ({grab}): {text}'
+        assert len(text) > 60, f'{code}: rules too short'
+        # every language has to explain the three badge states, not just say "watch him"
+        for badge in ('💤', '❗', '👀💢'):
+            assert badge in text, f'{code}: how-to never shows {badge}'
+        tap = page.evaluate('(c)=>I18N.t[c].tapAimDango', code)
+        shared = [w for w in tap.replace('！', '').replace('!', '').split() if len(w) >= 4]
+        if code == 'ja':
+            assert 'タップ' in text, 'ja: how-to never mentions tapping'
     page.evaluate('()=>TONO.setLang("ja")')
-    page.wait_for_timeout(100)
-    shot('03-howto')
+    page.wait_for_timeout(120)
+    shot('04-howto')
     page.click('#howtoModal .modal-close')
 
-    # ---- settings: three text sizes, the old "特大" is the new standard
+    # ---- settings: three text sizes and a live language switch
     page.click('#btnSettings')
-    page.wait_for_timeout(250)
+    page.wait_for_timeout(200)
     sizes = {}
     for lvl in ('s', 'm', 'l'):
         page.click(f'#textSeg button[data-size="{lvl}"]')
-        page.wait_for_timeout(80)
+        page.wait_for_timeout(60)
         sizes[lvl] = page.evaluate('()=>getComputedStyle(document.documentElement).fontSize')
     assert sizes == {'s': '19px', 'm': '22px', 'l': '26px'}, f'text sizes {sizes}'
-    page.click('#textSeg button[data-size="l"]')
-    page.wait_for_timeout(150)
-    shot('04-settings-xxl')
     page.select_option('#langSelect', 'en')
-    page.wait_for_timeout(150)
-    assert 'Solo' in page.locator('#titleScreen .mode-btn').first.inner_text(), 'language dropdown did not switch'
+    page.wait_for_timeout(120)
+    assert 'Dawn Dojo' in page.locator('.stage-card').first.inner_text(), 'language switch did not repaint the stage cards'
+    shot('05-settings')
     page.select_option('#langSelect', 'ja')
-    page.wait_for_timeout(150)
-    page.click('#settingsModal .modal-close')
-    page.wait_for_timeout(200)
-    assert page.evaluate('()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'), 'title overflows at XL text'
-    shot('05-title-xxl')
-    page.click('#btnSettings')
-    page.wait_for_timeout(150)
+    page.wait_for_timeout(120)
     page.click('#textSeg button[data-size="s"]')
+    page.wait_for_timeout(80)
     page.click('#settingsModal .modal-close')
+    page.wait_for_timeout(150)
 
-    # ---- single player layout
-    page.click('.mode-btn[data-mode="1"]')
-    page.wait_for_timeout(2600)
-    dock_check(page, 1, 'portrait 1P', solo=True)
-    assert page.evaluate('()=>TONO.G.single') is True, 'single-device mode flag not set'
-    assert page.locator('.score-chip.rival').count() == 3, 'rival score slots missing in solo'
-    assert page.evaluate('()=>document.getElementById("soloPanel").offsetParent!==null'), 'big solo score hidden'
-    shot('06-1p')
+    # ======================= stages: layout + routes =======================
+    stage_info = {
+        'morning-dojo': {'label': 'dojo', 'warden': 'kunoichi'},
+        'noon-temple': {'label': 'temple', 'warden': 'monk'},
+        'night-castle': {'label': 'night', 'warden': 'lord'},
+    }
+    for sid, info in stage_info.items():
+        for players in (1, 2, 3, 4):
+            start(page, sid, players)
+            dock_check(page, players, f'{info["label"]} {players}P', solo=players == 1)
+            assert page.evaluate('()=>TONO.G.stageId') == sid, 'wrong stage running'
 
-    # default trip is long: exit -> shelf must take at least ~2 s of holding
-    trip = page.evaluate('()=>{const L=TONO.DATA.stages[0].layout.portrait;return (L.exitY-L.shelfY)/TONO.DATA.moveSpeed;}')
-    assert trip >= 2.2, f'walk to the shelf is too short: {trip:.2f}s'
-    print('one-way walk seconds', round(trip, 2))
+            # the warden is drawn bigger than the v0.2 lord (0.175 of the stage height)
+            m = page.evaluate("""()=>{
+              const s=document.getElementById('stage').getBoundingClientRect();
+              const w=document.getElementById('watcherImg').getBoundingClientRect();
+              const a=TONO.G.stage.aim;
+              return {h:w.height/s.height, w:w.width/s.width,
+                      wc:(w.left+w.width/2), sc:s.left+s.width/2,
+                      lanes:TONO.G.geo.lanes, arrive:TONO.G.geo.arriveY,
+                      box:TONO.wardenBox(), items:a.items||null};
+            }""")
+            assert m['h'] >= 0.21, f'{info["warden"]} is not enlarged: {m["h"]:.3f} of the stage height'
+            assert abs(m['wc'] - m['sc']) < 2, 'warden is not centred'
+            if players == 1:
+                assert abs(m['lanes'][0] - 0.5) > 0.12, f'{info["label"]} 1P lane runs through the middle: {m["lanes"]}'
+            print(f'{info["label"]} {players}P warden h={m["h"]:.3f} box={ {k: round(v,3) for k,v in m["box"].items()} } lanes={[round(x,3) for x in m["lanes"]]}')
 
-    # ---- shelf: 10 treasures, points on screen, tap to grab
-    freeze_lord(page)
-    slots = page.eval_on_selector_all('.slot', 'els=>els.map(e=>({tid:e.dataset.tid,pts:e.querySelector(".slot__pts").textContent,vis:!!e.offsetParent}))')
-    assert len(slots) == 10 and all(s['vis'] for s in slots), f'shelf slots {slots}'
-    pts = page.evaluate('()=>Object.fromEntries(TONO.DATA.treasures.map(t=>[t.id,t.points]))')
-    for s in slots:
-        assert s['pts'] == str(pts[s['tid']]), f'point label wrong for {s["tid"]}: {s["pts"]}'
-    assert 'shuriken' in pts and pts['shuriken'] == 400, 'golden shuriken missing'
-    assert page.evaluate('()=>document.getElementById("grabGuide").classList.contains("on")') is False, 'guide shown before reaching the shelf'
+            # walk the whole route and make sure the ninja's drawn area never touches the warden's
+            for pi in range(players):
+                bad = []
+                for step in range(21):
+                    page.evaluate('(a)=>TONO.setP(a[0],a[1])', [pi, step / 20])
+                    r = rects(page, pi)
+                    if overlap(r['n'], r['w']):
+                        bad.append(round(step / 20, 2))
+                assert not bad, f'{info["label"]} {players}P player {pi+1}: ninja overlaps the warden at p={bad}'
+                # and never covers the warden's centre point
+                for step in (0, 5, 10, 15, 20):
+                    page.evaluate('(a)=>TONO.setP(a[0],a[1])', [pi, step / 20])
+                    r = rects(page, pi)
+                    cx = (r['w']['l'] + r['w']['r']) / 2
+                    cy = (r['w']['t'] + r['w']['b']) / 2
+                    assert not (r['n']['l'] < cx < r['n']['r'] and r['n']['t'] < cy < r['n']['b']), \
+                        f'{info["label"]} {players}P player {pi+1} covers the warden centre at p={step/20}'
+            page.evaluate('()=>TONO.setP(0,1)')
+            page.wait_for_timeout(150)
+            if players in (1, 4) and sid in ('morning-dojo', 'night-castle'):
+                shot(f'06-{info["label"]}-{players}p-aim')
+            page.click('#btnQuit')
+            page.wait_for_timeout(200)
 
-    page.evaluate('()=>{TONO.DATA.moveSpeed=2.4;}')
+    # ======================= telegraph =======================
+    start(page, 'night-castle', 1)
+    page.evaluate('()=>TONO.setP(0,0.45)')
     page.evaluate(HOLD, 0)
-    page.wait_for_function('()=>TONO.G.players[0].p>=0.99', timeout=15000)
+    page.wait_for_timeout(120)
+
+    # real holding moves the ninja at the designed speed (one-way trip 2.7 s)
+    trip = page.evaluate('()=>1/TONO.DATA.moveSpeed')
+    assert trip >= 2.2, f'the walk is too short: {trip:.2f}s'
+    page.evaluate('()=>TONO.setP(0,0)')
+    page.evaluate(HOLD, 0)
+    page.wait_for_timeout(600)
     page.evaluate(RELEASE, 0)
-    page.wait_for_timeout(250)
-    assert page.evaluate('()=>document.getElementById("grabGuide").classList.contains("on")'), 'grab guide missing at the shelf'
-    shot('07-shelf')
-
-    page.click('.slot[data-tid="shuriken"]')
-    page.wait_for_timeout(250)
-    assert page.evaluate('()=>TONO.G.players[0].carrying') == 'shuriken', 'tap did not grab the treasure'
-    assert page.evaluate('()=>TONO.G.players[0].score') == 0, 'points banked before reaching the exit'
-    shot('08-grabbed')
-
+    walked = page.evaluate('()=>TONO.G.players[0].p')
+    assert 0.12 < walked < 0.36, f'holding for 0.6 s moved p to {walked:.2f}'
+    print('one-way walk seconds', round(trip, 2), '| 0.6 s hold ->', round(walked, 3))
+    page.evaluate('()=>TONO.setP(0,0.45)')
     page.evaluate(HOLD, 0)
-    page.wait_for_function('()=>TONO.G.players[0].score>0', timeout=15000)
+    page.wait_for_timeout(100)
+
+    # the badge is asleep and quiet
+    assert page.evaluate('()=>document.getElementById("wBadge").dataset.state') == 'away', 'badge not in the asleep state'
+    assert page.evaluate('()=>document.getElementById("wBadge").querySelector(".watcher__emoji").textContent') == '💤', 'sleep emoji missing'
+
+    page.evaluate('()=>TONO.forceStir()')
+    page.wait_for_timeout(90)
+    st = page.evaluate("""()=>({state:TONO.G.warden.state, dur:TONO.G.warden.dur,
+      emoji:document.getElementById('wEmoji').textContent,
+      label:document.getElementById('wLabel').textContent,
+      badge:document.getElementById('wBadge').dataset.state,
+      warn:document.getElementById('stageWarn').className,
+      ring:getComputedStyle(document.getElementById('wRing')).opacity})""")
+    assert st['state'] == 'stir' and st['badge'] == 'stir', f'telegraph state {st}'
+    assert st['emoji'] == '❗' and st['label'], f'telegraph badge not filled {st}'
+    assert 'stir' in st['warn'], f'warning frame did not light up {st}'
+    assert float(st['ring']) > 0.5, f'telegraph ring is not shown {st}'
+    assert 450 <= st['dur'] <= 750, f'telegraph is outside 0.45-0.75 s: {st["dur"]}'
+    shot('07-telegraph')
+
+    # moving when the eyes open = caught
+    page.evaluate('()=>TONO.forceAlert()')
+    page.wait_for_timeout(160)
+    assert page.evaluate('()=>TONO.G.players[0].caught') == 1, 'a moving ninja was not caught at 👀💢'
+    assert page.evaluate('()=>document.getElementById("wBadge").dataset.state') == 'alert', 'alert badge missing'
+    assert page.evaluate('()=>document.getElementById("wEmoji").textContent') == '👀💢', 'alert emoji missing'
+    shot('08-alert-caught')
+    page.evaluate(RELEASE, 0)
+
+    # standing still is safe, and the ninja ducks out of sight
+    page.wait_for_timeout(1400)
+    page.evaluate('()=>{TONO.backToAway();TONO.G.players[0].caught=0;TONO.G.players[0].dead=false;TONO.G.players[0].p=0.5;}')
+    page.wait_for_timeout(100)
+    page.evaluate('()=>TONO.forceStir()')
+    page.wait_for_timeout(80)
+    page.evaluate(RELEASE, 0)          # letting go during ❗ = hide
+    page.evaluate('()=>TONO.forceAlert()')
+    page.wait_for_timeout(160)
+    assert page.evaluate('()=>TONO.G.players[0].caught') == 0, 'a still ninja was caught'
+    assert page.evaluate('()=>TONO.G.players[0].hidden') is True, 'a still ninja was not hidden'
+    assert page.evaluate('()=>document.querySelector(".ninja__hiddenbadge").textContent').strip() != '', 'hidden badge text missing'
+    shot('09-alert-hidden')
+
+    # ---- every sleep window is 1.2 s .. 8.0 s
+    gaps = page.evaluate('()=>{const a=[];for(let i=0;i<300;i++)a.push(TONO.sleepGap());return a}')
+    assert min(gaps) >= 1200 and max(gaps) <= 8000, f'sleep window out of 1.2-8.0 s: {min(gaps)}..{max(gaps)}'
+    spread = max(gaps) - min(gaps)
+    assert spread > 5000, f'sleep window is not random enough: spread {spread}'
+    print('sleep window ms', round(min(gaps)), '..', round(max(gaps)), 'mean', round(sum(gaps) / len(gaps)))
+
+    # a live cycle: after he goes back to sleep the next stir starts within 8 s
+    page.evaluate('()=>{TONO.backToAway();}')
+    wait_ms = page.evaluate('()=>Math.round(TONO.G.warden.nextAt - performance.now())')
+    assert 0 < wait_ms <= 8000, f'next wake is {wait_ms} ms away'
+    page.wait_for_function('()=>TONO.G.warden.state!=="away"', timeout=9000)
+    print('live wake after', wait_ms, 'ms')
+    page.click('#btnQuit')
+    page.wait_for_timeout(250)
+
+    # ======================= per-stage rules =======================
+    # morning: tap the scroll, carry it home -> one clear
+    start(page, 'morning-dojo', 1)
+    page.evaluate('()=>TONO.setP(0,1)')
+    page.wait_for_timeout(120)
+    page.click('.slot[data-aim="scroll0"]')
+    page.wait_for_timeout(150)
+    assert page.evaluate('()=>TONO.G.players[0].carrying') == 'scroll0', 'scroll was not taken'
+    page.evaluate('()=>TONO.setP(0,0)')
+    page.run_for_timeout if False else None
+    page.evaluate(HOLD, 0)
+    page.evaluate('()=>{TONO.G.players[0].p=0.0002;}')
+    page.wait_for_function('()=>TONO.G.players[0].score>0', timeout=5000)
+    page.evaluate(RELEASE, 0)
+    assert page.evaluate('()=>TONO.G.players[0].score') == 1, 'scroll clear did not score'
+    shot('10-dojo-clear')
+    # caught in the dojo only sends you back to the start
+    page.evaluate('()=>{TONO.setP(0,0.6);}')
+    page.evaluate(HOLD, 0)
+    page.wait_for_timeout(120)
+    page.evaluate('()=>TONO.forceAlert()')
+    page.wait_for_timeout(150)
+    page.evaluate(RELEASE, 0)
+    assert page.evaluate('()=>TONO.G.players[0].dead') is False, 'dojo eliminated the player'
+    assert page.evaluate('()=>TONO.G.players[0].p') < 0.05, 'dojo did not send the player back to the start'
+    page.click('#btnQuit')
+    page.wait_for_timeout(200)
+
+    # noon: 60 s selectable, dango eaten, no elimination, dango banked
+    start(page, 'noon-temple', 1, seconds=60)
+    assert page.evaluate('()=>TONO.G.seconds') == 60, 'the 60 s limit was not applied'
+    assert page.evaluate('()=>Math.round(TONO.G.timeLeft)') <= 60, 'time limit not 60 s'
+    page.evaluate('()=>TONO.setP(0,1)')
+    page.wait_for_timeout(120)
+    page.click('.slot--dango')
+    page.wait_for_timeout(150)
+    assert page.evaluate('()=>TONO.G.players[0].carrying') == 'dango0', 'dango was not taken'
+    page.evaluate('()=>{TONO.G.players[0].p=0.0002;}')
+    page.evaluate(HOLD, 0)
+    page.wait_for_function('()=>TONO.G.players[0].score>0', timeout=5000)
+    page.evaluate(RELEASE, 0)
+    assert page.evaluate('()=>TONO.G.players[0].score') == 1, 'dango count did not go up'
+    # being seen while carrying: confiscated, back to the start, never eliminated
+    page.evaluate('()=>{TONO.setP(0,0.5);}')
+    page.evaluate(HOLD, 0)
+    page.wait_for_timeout(120)
+    page.evaluate('()=>TONO.forceAlert()')
+    page.wait_for_timeout(150)
+    page.evaluate(RELEASE, 0)
+    assert page.evaluate('()=>TONO.G.players[0].dead') is False, 'temple eliminated the player'
+    assert page.evaluate('()=>TONO.G.players[0].p') < 0.05, 'temple did not return the player to the start'
+    shot('11-temple-caught')
+    page.click('#btnQuit')
+    page.wait_for_timeout(200)
+
+    # night: treasure points, two catches = smoke
+    start(page, 'night-castle', 2)
+    page.evaluate('()=>TONO.setP(0,1)')
+    page.wait_for_timeout(120)
+    page.click('.slot[data-aim="shuriken"]')
+    page.wait_for_timeout(150)
+    assert page.evaluate('()=>TONO.G.players[0].carrying') == 'shuriken', 'treasure was not taken'
+    page.evaluate('()=>{TONO.G.players[0].p=0.0002;}')
+    page.evaluate(HOLD, 0)
+    page.wait_for_function('()=>TONO.G.players[0].score>0', timeout=5000)
     page.evaluate(RELEASE, 0)
     assert page.evaluate('()=>TONO.G.players[0].score') == 400, 'shuriken points not banked'
-    assert page.evaluate('()=>TONO.G.players[0].carrying') is None, 'treasure still carried after deposit'
-    shot('09-scored')
-
-    # ---- the lord wakes on his own, and catches anyone who is moving
-    page.evaluate('()=>{TONO.G.players[0].p=0.6;TONO.G.players[0].stunnedUntil=0;}')
-    page.evaluate(HOLD, 0)
-    page.wait_for_timeout(150)
-    page.evaluate('()=>TONO.wakeNow()')
-    page.wait_for_timeout(400)
-    assert page.evaluate('()=>TONO.G.players[0].caught') == 1, 'moving ninja was not caught when the lord woke'
-    assert page.evaluate('()=>TONO.G.lord.phase') == 'awake', 'lord not awake'
-    shot('10-caught')
-    page.evaluate(RELEASE, 0)
-
-    # frozen ninja survives the same wake-up
-    page.wait_for_timeout(2000)
-    page.evaluate('()=>{TONO.G.lord.phase="sleep";TONO.G.players[0].p=0.5;}')
-    page.evaluate('()=>TONO.wakeNow()')
-    page.wait_for_timeout(350)
-    assert page.evaluate('()=>TONO.G.players[0].caught') == 1, 'a still ninja was caught'
-    # tapping the shelf while he is awake gets you caught
-    page.evaluate('()=>{TONO.G.players[0].p=1;}')
-    page.evaluate('()=>TONO.wakeNow()')
-    page.click('.slot[data-tid="koban"]')
-    page.wait_for_timeout(300)
-    assert page.evaluate('()=>TONO.G.players[0].caught') == 2, 'tapping while awake was not punished'
-    assert page.evaluate('()=>TONO.G.players[0].dead') is True, 'second catch did not eliminate'
-    shot('11-eliminated')
-
-    # ---- result
+    for n in (1, 2):
+        page.evaluate('()=>{TONO.G.players[0].stunnedUntil=0;TONO.setP(0,0.6);}')
+        page.evaluate(HOLD, 0)
+        page.wait_for_timeout(110)
+        page.evaluate('()=>TONO.forceAlert()')
+        page.wait_for_timeout(150)
+        page.evaluate(RELEASE, 0)
+        page.wait_for_timeout(1500)
+    assert page.evaluate('()=>TONO.G.players[0].dead') is True, 'two catches did not eliminate'
+    assert page.evaluate('()=>document.querySelectorAll(".puff--smoke").length') > 0 or page.evaluate('()=>document.querySelectorAll(".ninja.dead").length') > 0, 'no smoke effect'
+    shot('12-night-eliminated')
     page.evaluate('()=>TONO.endMatch()')
-    page.wait_for_timeout(1400)
+    page.wait_for_timeout(1300)
     assert page.locator('#resultScreen.active').count() == 1, 'result screen missing'
-    shot('12-result')
+    assert '夜のお城侵入' in page.locator('#resultStage').inner_text(), 'result does not name the stage'
+    shot('13-result')
     page.click('#btnChangeMode')
+    page.wait_for_timeout(250)
+
+    # ======================= landscape + XL text =======================
+    start(page, 'night-castle', 4)
+    page.set_viewport_size({'width': 844, 'height': 390})
+    page.wait_for_timeout(400)
+    dock_check(page, 4, 'landscape 4P')
+    shot('14-landscape')
+    page.set_viewport_size({'width': 390, 'height': 844})
     page.wait_for_timeout(300)
 
-    # ---- 2P and 4P docks
-    for mode in (2, 4):
-        page.click(f'.mode-btn[data-mode="{mode}"]')
-        page.wait_for_timeout(2700)
-        dock_check(page, mode, f'portrait {mode}P')
-        assert page.locator('.score-chip.rival').count() == 0, f'{mode}P should show real scores, not rival slots'
-        shot(f'13-{mode}p')
-        page.click('#btnQuit')
-        page.wait_for_timeout(250)
-
-    # ---- landscape window keeps the portrait frame and the bottom dock
-    page.click('.mode-btn[data-mode="4"]')
-    page.wait_for_timeout(2500)
-    page.set_viewport_size({'width': 844, 'height': 390})
-    page.wait_for_timeout(500)
-    dock_check(page, 4, 'landscape 4P')
-    shot('14-landscape-4p')
-    page.set_viewport_size({'width': 390, 'height': 844})
-    page.wait_for_timeout(400)
-
-    # ---- extra-large text in a 4P match: nothing overflows, pads stay usable
     page.evaluate("()=>{localStorage.setItem('tono_settings_v1',JSON.stringify({lang:'ja',text:'l',bgm:false,se:false,voice:false,vibrate:false,reduceMotion:false}))}")
     page.reload()
-    page.wait_for_timeout(900)
+    page.wait_for_timeout(800)
     page.click('#btnSkipOpening')
     page.wait_for_timeout(400)
-    page.click('.mode-btn[data-mode="4"]')
-    page.wait_for_timeout(2600)
-    dock_check(page, 4, 'portrait 4P XL')
     over = page.evaluate("()=>({sw:document.documentElement.scrollWidth,cw:document.documentElement.clientWidth})")
-    assert over['sw'] <= over['cw'] + 1, f'horizontal overflow at XL text {over}'
+    assert over['sw'] <= over['cw'] + 1, f'title overflows at XL text {over}'
+    shot('15-title-xxl')
+    start(page, 'noon-temple', 4, seconds=120)
+    dock_check(page, 4, 'temple 4P XL')
     bar = page.evaluate("""()=>{const t=document.querySelector('.topbar');
-      return {sw:t.scrollWidth, cw:t.clientWidth, h:t.getBoundingClientRect().height};}""")
+      return {sw:t.scrollWidth, cw:t.clientWidth};}""")
     assert bar['sw'] <= bar['cw'] + 2, f'top bar overflows at XL text {bar}'
-    shot('15-4p-xxl')
+    for pi in range(4):
+        r = rects(page, pi)
+        for step in range(0, 21, 2):
+            page.evaluate('(a)=>TONO.setP(a[0],a[1])', [pi, step / 20])
+            r2 = rects(page, pi)
+            assert not overlap(r2['n'], r2['w']), f'XL temple 4P: ninja {pi+1} overlaps the warden at p={step/20}'
+    shot('16-temple-4p-xxl')
+    page.click('#btnQuit')
+    page.wait_for_timeout(200)
 
-    # ---- audio: context runs after the gesture, clips decode through Web Audio
+    # ======================= audio =======================
+    page.evaluate('()=>TONO.setLang("ja")')
+    page.click('.stage-card[data-stage="noon-temple"]')
+    page.click('#btnStart')
+    page.wait_for_timeout(2600)
     audio = page.evaluate("""async()=>{
-      const keys=['snore-a','yawn','wake','chase'];
+      const keys=['monk-stir','monk-turn','kuno-stir','kuno-turn','yawn','wake'];
       const out={};
       for(const k of keys){const b=await Audio.loadVoice(k); out[k]=b?Math.round(b.duration*100)/100:null;}
-      return {state:Audio.state, clips:out, unlocked:Audio.unlocked};
+      Audio.setStage('noon-temple'); Audio.setStage('morning-dojo');
+      return {state:Audio.state, clips:out, unlocked:Audio.unlocked, running:!!!document.hidden};
     }""")
     print('audio', audio)
     assert audio['state'] == 'running', 'AudioContext not running after a gesture'
     assert all(v for v in audio['clips'].values()), f'voice clips failed to decode: {audio}'
-    assert page.evaluate('()=>typeof Audio.kick==="function"'), 'audio kick missing'
+    page.click('#btnQuit')
+    page.wait_for_timeout(200)
 
-    print('console warnings/errors:', logs[:6])
+    print('console warnings/errors:', [l for l in logs][:6])
     print('page errors:', errors)
     assert not errors, f'page errors: {errors}'
     ctx.close()

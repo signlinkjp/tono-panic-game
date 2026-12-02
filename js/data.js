@@ -1,50 +1,57 @@
-/* TONO PANIC!! — game data.
- * Everything that designers tune lives here: treasures, timings, stage layout.
- * Adding a stage only means adding an entry to DATA.stages. */
+/* TONO PANIC!! — game data (v0.3.0).
+ * Everything a designer tunes lives here: the three stages, their warden, the route
+ * geometry, the sleep/telegraph timings and the things worth stealing.
+ *
+ * Geometry is expressed in fractions of the stage box (0..1): x across, y down. The
+ * warden's `bottom` is where his feet / futon rest on the floor, `h` is his height, so
+ * his box is  bottom-h .. bottom. Every ninja route ends just above that box, which is
+ * what keeps the ninja from walking over him.
+ */
 window.DATA = {
-  version: '0.2.0',
+  version: '0.3.0',
   title: 'TONO PANIC!!',
   subtitle: 'とのパニック',
 
   // ---- match ----
-  roundSeconds: 90,
   countdownSeconds: 3,
 
-  // ---- movement (normalised stage units: 0..1 of the stage height) ----
-  moveSpeed: 0.145,        // stage fractions per second (long trip: exit -> shelf)
-  shelfArrive: 0.995,      // p at which a ninja is considered "at the shelf"
+  // ---- movement (progress along the route, 0..1) ----
+  moveSpeed: 1 / 2.7,      // one-way trip takes 2.7 s of holding
+  arrive: 0.995,           // p at which the ninja stands in the target zone
+  ninjaH: 0.15,            // ninja height as a fraction of the stage height
+  ninjaAspect: 0.678,      // ninja sprite width / height
 
-  // ---- lord's sleep (he wakes up at random, more often as the alert rises) ----
-  sleepMin: 1500,          // ms asleep before he stirs (alert 0)
-  sleepMax: 3200,
-  sleepStep: 220,          // ms removed from both ends per alert level
-  stirBase: 640,           // ms of "むくり" warning before his eyes open
-  stirStep: 90,
-  stirMin: 300,
-  awakeMin: 900,           // ms he stays glaring
-  awakeMax: 1700,
+  // ---- the warden's cycle (v0.3.0) ----
+  // asleep / turned away: 1.2 s .. 8.0 s, completely random — never longer than 8 s
+  sleepMin: 1200,
+  sleepMax: 8000,
+  // telegraph: 「むくり！／気配！」 — the window in which letting go still saves you
+  stirMin: 450,
+  stirMax: 750,
+  // eyes open: anybody still moving is caught
+  alertMin: 800,
+  alertMax: 1500,
   wakeCatchStun: 1000,
+  restockMs: 2200,
+  dangoRestockMs: 1500,
 
   // ---- rules ----
   catchesToEliminate: 2,
-  hideForMs: 900,          // kept for the hide animation timing
-  restockMs: 2200,
+  maxPlayers: 4,
 
-  // ---- treasures (data-driven; points and danger tier) ----
+  // ---- treasures (night castle) ----
   treasures: [
-    { id: 'koban',    points: 100,  tier: 0, scale: 0.82 },
-    { id: 'dango',    points: 150,  tier: 0, scale: 0.88 },
-    { id: 'scroll',   points: 250,  tier: 0, scale: 0.9 },
-    { id: 'vase',     points: 350,  tier: 1, scale: 0.94 },
-    { id: 'shuriken', points: 400,  tier: 1, scale: 0.9 },
-    { id: 'magatama', points: 500,  tier: 1, scale: 0.85 },
-    { id: 'fan',      points: 600,  tier: 1, scale: 0.92 },
-    { id: 'maneki',   points: 750,  tier: 2, scale: 0.94 },
-    { id: 'crown',    points: 1000, tier: 2, scale: 0.9 },
-    { id: 'dragon',   points: 1500, tier: 3, scale: 1.0 }
+    { id: 'koban',    points: 100,  tier: 0 },
+    { id: 'dango',    points: 150,  tier: 0 },
+    { id: 'scroll',   points: 250,  tier: 0 },
+    { id: 'vase',     points: 350,  tier: 1 },
+    { id: 'shuriken', points: 400,  tier: 1 },
+    { id: 'magatama', points: 500,  tier: 1 },
+    { id: 'fan',      points: 600,  tier: 1 },
+    { id: 'maneki',   points: 750,  tier: 2 },
+    { id: 'crown',    points: 1000, tier: 2 },
+    { id: 'dragon',   points: 1500, tier: 3 }
   ],
-
-  // shelf order: top row then bottom row, left to right
   shelfOrder: ['koban', 'dango', 'scroll', 'vase', 'shuriken',
                'magatama', 'fan', 'maneki', 'crown', 'dragon'],
 
@@ -55,32 +62,109 @@ window.DATA = {
     { id: 'p4', color: 'green', hex: '#2f8a4a', accent: '#ffe08a' }
   ],
 
-  // ---- stage: data structure so other rooms can be added later ----
+  // Where the ninjas stand once they reach the back of the room, per player count.
+  // Order matches the lanes: right-inner, left-inner, right-outer, left-outer — so each
+  // ninja turns in from its own side and the middle stays clear for the state badge.
+  targetXs: {
+    1: [0.62],
+    2: [0.62, 0.38],
+    3: [0.62, 0.38, 0.74],
+    4: [0.62, 0.38, 0.74, 0.26]
+  },
+
+  // ---------------------------------------------------------------- stages
   stages: [
     {
-      id: 'night-bedroom',
-      name: { ja: '夜の寝室', en: 'Night Bedchamber' },
-      bg: { tall: 'assets/img/bg-night-tall.webp' },
-      layout: {
-        portrait: {
-          exitY: 0.94,          // start / escape row (bottom of the room)
-          shelfY: 0.55,         // where a ninja stands at the shelf
-          shelfRows: [0.255, 0.345],  // treasure centre rows on the shelf
-          shelfCols: [0.22, 0.36, 0.5, 0.64, 0.78],
-          lordX: 0.5,
-          lordY: 0.765,         // bottom of the futon
-          lordH: 0.175          // futon height (stage fraction)
-        }
+      id: 'morning-dojo',
+      emoji: '🌅',
+      accent: '#ffc46b',
+      nameKey: 'stageMorning',
+      subKey: 'stageMorningSub',
+      diffKey: 'diffBeginner',
+      bg: 'assets/img/bg-dojo-tall.webp',
+      exitY: 0.96,
+      seconds: [90],
+      defaultSeconds: 90,
+      // caught = back to the start, no elimination (beginner training)
+      catchRule: 'reset',
+      warden: {
+        kind: 'kunoichi', x: 0.5, bottom: 0.72, h: 0.30, aspect: 0.505,
+        poses: { away: 'kunoichi-back', stir: 'kunoichi-glance', alert: 'kunoichi-point', happy: 'kunoichi-front' },
+        badge: { away: '🙈', stir: '❗', alert: '👀💢' },
+        label: { away: 'wAwayKuno', stir: 'wStir', alert: 'wAlert' },
+        voice: { stir: 'kuno-stir', alert: 'kuno-turn', clear: 'kuno-clear', start: 'kuno-start' },
+        stir: [650, 750], alert: [900, 1300],
+        se: 'voice'          // the warden's own voice carries the telegraph
       },
-      // lane x positions per player count (fractions of the stage width)
-      lanes: {
-        1: [0.5],
-        2: [0.27, 0.73],
-        3: [0.18, 0.5, 0.82],
-        4: [0.12, 0.37, 0.63, 0.88]
-      }
+      aim: {
+        kind: 'scroll',
+        items: [{ x: 0.5, y: 0.15 }],
+        restock: 700
+      },
+      unit: 'clear'
+    },
+    {
+      id: 'noon-temple',
+      emoji: '☀️',
+      accent: '#8fd06a',
+      nameKey: 'stageNoon',
+      subKey: 'stageNoonSub',
+      diffKey: 'diffMid',
+      bg: 'assets/img/bg-temple-tall.webp',
+      exitY: 0.96,
+      seconds: [60, 90, 120],
+      defaultSeconds: 90,
+      // caught = back to the start, no elimination — keep stealing dango
+      catchRule: 'reset',
+      warden: {
+        kind: 'monk', x: 0.5, bottom: 0.78, h: 0.26, aspect: 0.92,
+        poses: { away: 'monk-back', stir: 'monk-glare', alert: 'monk-point', happy: 'monk-laugh' },
+        badge: { away: '🥁', stir: '❗', alert: '👀💢' },
+        label: { away: 'wDrum', stir: 'wStir', alert: 'wAlert' },
+        voice: { stir: 'monk-stir', alert: 'monk-turn', clear: 'monk-clear', start: 'monk-start' },
+        stir: [550, 700], alert: [800, 1200],
+        se: 'mokugyo'        // the wooden fish stops when he looks up
+      },
+      aim: {
+        kind: 'dango',
+        items: [{ x: 0.31, y: 0.295 }, { x: 0.5, y: 0.295 }, { x: 0.69, y: 0.295 }],
+        restock: 1500
+      },
+      unit: 'dango'
+    },
+    {
+      id: 'night-castle',
+      emoji: '🌙',
+      accent: '#f2c14e',
+      nameKey: 'stageNight',
+      subKey: 'stageNightSub',
+      diffKey: 'diffAdvanced',
+      bg: 'assets/img/bg-night-tall.webp',
+      exitY: 0.96,
+      seconds: [90],
+      defaultSeconds: 90,
+      // two catches and you vanish in smoke
+      catchRule: 'eliminate',
+      warden: {
+        kind: 'lord', x: 0.5, bottom: 0.80, h: 0.23, aspect: 0.709,
+        poses: { away: 'lord-sleep', stir: 'lord-stir', alert: 'lord-wake', happy: 'lord-laugh' },
+        badge: { away: '💤', stir: '❗', alert: '👀💢' },
+        label: { away: 'wSleep', stir: 'wStirLord', alert: 'wAlertLord' },
+        voice: { stir: 'yawn', alert: 'wake', clear: 'laugh', start: 'start' },
+        stir: [450, 600], alert: [900, 1500],
+        se: 'rustle'
+      },
+      aim: {
+        kind: 'shelf',
+        rows: [0.255, 0.345],
+        cols: [0.22, 0.36, 0.5, 0.64, 0.78],
+        order: ['koban', 'dango', 'scroll', 'vase', 'shuriken',
+                'magatama', 'fan', 'maneki', 'crown', 'dragon'],
+        restock: 2200
+      },
+      unit: 'points'
     }
   ],
 
-  defaultStage: 'night-bedroom'
+  defaultStage: 'morning-dojo'
 };

@@ -116,6 +116,24 @@ window.Audio = (function () {
     s.buffer = noise(); bp.type = 'bandpass'; bp.frequency.value = 320; ng.gain.value = gain * 0.25;
     s.connect(bp); bp.connect(ng); ng.connect(bus || seBus); s.start(t); s.stop(t + 0.06);
   }
+  function mokugyo(t, gain, bus, accent) {
+    // a hollow wooden 'pok': a click of noise plus a short resonant body
+    const s = ctx.createBufferSource(), ng = envGain(t, gain * 0.5, 0.002, 0.09), bp = ctx.createBiquadFilter();
+    s.buffer = noise(); bp.type = 'bandpass'; bp.frequency.value = accent ? 1050 : 1500; bp.Q.value = 3.2;
+    s.connect(bp); bp.connect(ng); ng.connect(bus || seBus); s.start(t); s.stop(t + 0.12);
+    const o = ctx.createOscillator(), g = envGain(t, gain * 0.55, 0.003, 0.13);
+    o.type = 'sine'; o.frequency.setValueAtTime(accent ? 520 : 680, t);
+    o.frequency.exponentialRampToValueAtTime(accent ? 300 : 430, t + 0.1);
+    o.connect(g); g.connect(bus || seBus); o.start(t); o.stop(t + 0.16);
+  }
+  function bell(t, gain, bus) {
+    // temple bell: a low fundamental with two inharmonic partials, long tail
+    [[196, 1], [392, 0.4], [523, 0.22]].forEach(([f, a]) => {
+      const o = ctx.createOscillator(), g = envGain(t, gain * a, 0.01, 1.6);
+      o.type = 'sine'; o.frequency.value = f;
+      o.connect(g); g.connect(bus || seBus); o.start(t); o.stop(t + 1.7);
+    });
+  }
   function shaker(t, gain) {
     const s = ctx.createBufferSource(), g = envGain(t, gain, 0.004, 0.06), hp = ctx.createBiquadFilter();
     s.buffer = noise(); hp.type = 'highpass'; hp.frequency.value = 5200;
@@ -133,22 +151,61 @@ window.Audio = (function () {
   ];
   const BASS = [0, 16, 32, 40, 48, 56];
 
+  // Each stage gets its own two-bar loop so the room changes with the stage card.
+  //   morning-dojo: bright major pentatonic, quick shaker — a training morning
+  //   noon-temple : slow, wooden fish on the beat, a bell at the top of the phrase
+  //   night-castle: the original minor pentatonic with taiko
+  const PATTERNS = {
+    'morning-dojo': {
+      step: 0.126,
+      melody: [[0, 67], [2, 69], [4, 71], [6, 74], [8, 76], [10, 74], [12, 71], [14, 69],
+               [16, 71], [18, 74], [20, 76], [22, 79], [24, 76], [26, 74], [28, 71], [30, 69],
+               [32, 67], [34, 71], [36, 74], [38, 76], [40, 79], [42, 81], [44, 79], [46, 76],
+               [48, 74], [50, 71], [52, 69], [54, 71], [56, 67], [58, 69], [60, 67], [62, 64]],
+      bass: [0, 16, 32, 48],
+      perc: 'shaker'
+    },
+    'noon-temple': {
+      step: 0.152,
+      melody: [[0, 62], [4, 65], [8, 69], [12, 65], [16, 67], [20, 69], [24, 72], [28, 69],
+               [32, 65], [36, 67], [40, 69], [44, 65], [48, 62], [52, 65], [56, 60], [60, 62]],
+      bass: [0, 32],
+      perc: 'mokugyo'
+    },
+    'night-castle': {
+      step: 0.135,
+      melody: MELODY,
+      bass: BASS,
+      perc: 'taiko'
+    }
+  };
+  let stageId = 'night-castle';
+  function setStage(id) { stageId = PATTERNS[id] ? id : 'night-castle'; }
+
   function midiFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
 
   function scheduler() {
     if (!ctx) return;
+    const pat = PATTERNS[stageId];
     const ahead = 0.25;
     while (nextStepTime < ctx.currentTime + ahead) {
       const t = nextStepTime;
       const s = step % 64;
-      const bass = BASS.includes(s);
-      if (bass) taiko(t, 0.5, bgmBus);
-      if (s % 4 === 2) shaker(t, 0.16);
+      const onBeat = pat.bass.includes(s);
+      if (onBeat) {
+        if (pat.perc === 'taiko') taiko(t, 0.5, bgmBus);
+        else if (pat.perc === 'mokugyo') mokugyo(t, 0.42, bgmBus, true);
+        else taiko(t, 0.26, bgmBus);
+      }
+      if (pat.perc === 'shaker' && s % 4 === 2) shaker(t, 0.16);
+      if (pat.perc === 'taiko' && s % 4 === 2) shaker(t, 0.16);
       if (s % 8 === 6) shaker(t, 0.1);
-      const note = MELODY.find((n) => n[0] === s);
-      if (note) koto(midiFreq(note[1]), t, 0.34, 0.3, bgmBus);
-      if (s === 0 || s === 32) { koto(midiFreq(50), t, 0.6, 0.22, bgmBus); }
-      nextStepTime += STEP / (1 + tension * 0.05);
+      if (pat.perc === 'mokugyo' && s % 16 === 8) mokugyo(t, 0.22, bgmBus, false);
+      if (pat.perc === 'mokugyo' && (s === 0 || s === 32)) bell(t, 0.16, bgmBus);
+      const note = pat.melody.find((n) => n[0] === s);
+      if (note) koto(midiFreq(note[1]), t, 0.34, 0.28, bgmBus);
+      if (s === 0 || s === 32) koto(midiFreq(pat.perc === 'mokugyo' ? 43 : 50), t, 0.6, 0.2, bgmBus);
+      nextStepTime += pat.step / (1 + tension * 0.05);
       step++;
     }
   }
@@ -225,6 +282,25 @@ window.Audio = (function () {
       s.buffer = noise(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(2600, t); lp.frequency.exponentialRampToValueAtTime(240, t + 0.5);
       s.connect(lp); lp.connect(g); g.connect(seBus); s.start(t); s.stop(t + 0.6);
     },
+    hack() {
+      // 「ハッ！」 — the warden's sharp intake of breath that starts the telegraph
+      if (!ok()) return;
+      const t = now();
+      const s = ctx.createBufferSource(), g = envGain(t, 0.3, 0.004, 0.16), bp = ctx.createBiquadFilter();
+      s.buffer = noise(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(1800, t);
+      bp.frequency.exponentialRampToValueAtTime(700, t + 0.13); bp.Q.value = 1.1;
+      s.connect(bp); bp.connect(g); g.connect(seBus); s.start(t); s.stop(t + 0.2);
+      taiko(t + 0.01, 0.22, seBus);
+    },
+    mokugyo(accent) { if (ok()) mokugyo(now(), 0.5, seBus, !!accent); },
+    bell() { if (ok()) bell(now(), 0.3, seBus); },
+    paper() {
+      if (!ok()) return;
+      const t = now();
+      const s = ctx.createBufferSource(), g = envGain(t, 0.13, 0.01, 0.22), hp = ctx.createBiquadFilter();
+      s.buffer = noise(); hp.type = 'highpass'; hp.frequency.value = 2600;
+      s.connect(hp); hp.connect(g); g.connect(seBus); s.start(t); s.stop(t + 0.26);
+    },
     alert() {
       if (!ok()) return;
       const t = now();
@@ -280,7 +356,7 @@ window.Audio = (function () {
   }
 
   return {
-    kick, unlock, suspend, resume, startBGM, stopBGM,
+    kick, unlock, suspend, resume, startBGM, stopBGM, setStage,
     setBgm, setSe, setVoice, setTension: (v) => { tension = v; },
     sfx, say, stopVoice, loadVoice, preloadVoices, durationOf,
     get state() { return ctx ? ctx.state : 'none'; },

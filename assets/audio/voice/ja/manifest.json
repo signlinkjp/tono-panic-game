@@ -46,5 +46,53 @@
   "speaker": 40,
   "bytes": 17805,
   "sha256": "c907a3d79100"
+ },
+ "monk-stir": {
+  "text": "む？",
+  "speaker": "VOICEVOX:白上虎太郎（ふつう）",
+  "bytes": 13005,
+  "sha256": "2a0ed2a64f47"
+ },
+ "monk-turn": {
+  "text": "見ておったぞ！",
+  "speaker": "VOICEVOX:白上虎太郎（ふつう）",
+  "bytes": 21645,
+  "sha256": "5ac8422049f3"
+ },
+ "monk-clear": {
+  "text": "うまかったのう",
+  "speaker": "VOICEVOX:白上虎太郎（ふつう）",
+  "bytes": 23085,
+  "sha256": "0481e0e7b0c8"
+ },
+ "monk-start": {
+  "text": "はじめるぞ",
+  "speaker": "VOICEVOX:白上虎太郎（ふつう）",
+  "bytes": 20685,
+  "sha256": "c4c36da97795"
+ },
+ "kuno-stir": {
+  "text": "ん？",
+  "speaker": "VOICEVOX:春日部つむぎ（ノーマル）",
+  "bytes": 13005,
+  "sha256": "68150012ee5ab38be82a8099b672f61c6d24bd9b96c9b9d11f535073090a62d7"
+ },
+ "kuno-turn": {
+  "text": "見つけたわよ！",
+  "speaker": "VOICEVOX:春日部つむぎ（ノーマル）",
+  "bytes": 22605,
+  "sha256": "b48b4757fcd65be8218563f28ddb8252ef7c3832d0bd6016718f5ad6d8b924ee"
+ },
+ "kuno-clear": {
+  "text": "巻物、いただき！",
+  "speaker": "VOICEVOX:春日部つむぎ（ノーマル）",
+  "bytes": 35085,
+  "sha256": "0801761716d6b7a6f6cf3be2d2638b95c72ac0079ab45ee5ee2abf939fcb9d6f"
+ },
+ "kuno-start": {
+  "text": "いくわよ！",
+  "speaker": "VOICEVOX:春日部つむぎ（ノーマル）",
+  "bytes": 17325,
+  "sha256": "30c4bca40b52a09031f8c3c109b5ca1b7a477bfd4314af1ba1462601c85ce981"
  }
 }

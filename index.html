@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#160f2a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="description" content="イビキをかく殿様の隙に、棚の宝物をタップで盗み出せ！ 長押しでしのび足×宝物争奪戦の和風パーティーゲーム。">
+<meta name="description" content="監視キャラの隙に、宝・お団子・巻物を盗み出せ！ 朝の道場・お昼のお寺・夜のお城の3ステージ。長押しでしのび足、予兆を見て指を離す和風パーティーゲーム。">
 <link rel="icon" href="assets/img/icon-192.png">
 <link rel="apple-touch-icon" href="assets/img/icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -20,7 +20,6 @@
   <!-- ============ opening cutscene ============ -->
   <section id="opening" class="opening">
     <div class="opening__bg"></div>
-    <div class="opening__moon"></div>
     <div class="opening__roof"></div>
     <div class="opening__ninja">
       <img src="assets/img/ninja-black-sneak.webp" alt="">
@@ -41,30 +40,62 @@
       </div>
       <p class="tagline" data-i18n="tagline"></p>
     </div>
-    <div class="title-lord">
-      <div class="title-ninjas" aria-hidden="true">
-        <img class="tninja tninja--1" src="assets/img/ninja-red-peek.webp" alt="">
-        <img class="tninja tninja--2" src="assets/img/ninja-blue-hang.webp" alt="">
-        <img class="tninja tninja--3" src="assets/img/ninja-green-peek.webp" alt="">
-        <img class="tbooty tbooty--1" src="assets/img/treasure-crown.webp" alt="">
-        <img class="tbooty tbooty--2" src="assets/img/treasure-maneki.webp" alt="">
-      </div>
-      <img id="titleLord" src="assets/img/lord-sleep.webp" alt="殿様">
-      <div class="zzz title-zzz" aria-hidden="true"><b>Z</b><b>z</b><b>z</b></div>
-    </div>
+
     <div class="title-menu">
-      <div class="mode-grid">
-        <button class="mode-btn" data-mode="1"><span class="mode-num">1</span><span data-i18n="one"></span></button>
-        <button class="mode-btn" data-mode="2"><span class="mode-num">2</span><span data-i18n="two"></span></button>
-        <button class="mode-btn" data-mode="3"><span class="mode-num">3</span><span data-i18n="three"></span></button>
-        <button class="mode-btn" data-mode="4"><span class="mode-num">4</span><span data-i18n="four"></span></button>
+      <p class="pick-label"><span data-i18n="stagePick"></span></p>
+      <div class="stage-list" id="stageList">
+        <button class="stage-card" data-stage="morning-dojo">
+          <span class="stage-card__emoji">🌅</span>
+          <span class="stage-card__body">
+            <b data-i18n="stageMorning"></b>
+            <small data-i18n="stageMorningSub"></small>
+          </span>
+          <span class="stage-card__diff" data-i18n="diffBeginner"></span>
+        </button>
+        <button class="stage-card" data-stage="noon-temple">
+          <span class="stage-card__emoji">☀️</span>
+          <span class="stage-card__body">
+            <b data-i18n="stageNoon"></b>
+            <small data-i18n="stageNoonSub"></small>
+          </span>
+          <span class="stage-card__diff" data-i18n="diffMid"></span>
+        </button>
+        <button class="stage-card" data-stage="night-castle">
+          <span class="stage-card__emoji">🌙</span>
+          <span class="stage-card__body">
+            <b data-i18n="stageNight"></b>
+            <small data-i18n="stageNightSub"></small>
+          </span>
+          <span class="stage-card__diff" data-i18n="diffAdvanced"></span>
+        </button>
       </div>
+
+      <div class="setup-row">
+        <span class="setup-label" data-i18n="playersLabel"></span>
+        <div class="seg seg--players" id="playerSeg">
+          <button data-p="1">1</button>
+          <button data-p="2">2</button>
+          <button data-p="3">3</button>
+          <button data-p="4">4</button>
+        </div>
+      </div>
+      <div class="setup-row" id="timeRow">
+        <span class="setup-label" data-i18n="timeLabel"></span>
+        <div class="seg" id="timeSeg">
+          <button data-sec="60">60</button>
+          <button data-sec="90">90</button>
+          <button data-sec="120">120</button>
+        </div>
+      </div>
+
+      <button class="primary-btn start-btn" id="btnStart" data-i18n="start"></button>
+
       <div class="title-links">
         <button class="ghost-btn" id="btnHowto" data-i18n="howto"></button>
         <button class="ghost-btn" id="btnSettings" data-i18n="settings"></button>
         <button class="ghost-btn ghost-btn--pro" id="btnPro" data-i18n="pro"></button>
       </div>
-      <p class="best-line"><span data-i18n="best"></span>: <b id="bestScore">0</b></p>
+      <p class="best-line"><span data-i18n="bestStage"></span>: <b id="bestScore">0</b></p>
     </div>
     <footer class="credit-line" data-i18n="credit"></footer>
   </section>
@@ -73,7 +104,7 @@
   <section id="gameScreen" class="screen game-screen">
     <header class="topbar">
       <div class="hud-left">
-        <span class="alert-label" data-i18n="alert"></span>
+        <span class="stage-chip" id="stageChip"><b id="stageEmoji">🌅</b><i id="stageName">朝一特訓</i></span>
         <span class="alert-dots" id="alertDots"><i></i><i></i><i></i><i></i></span>
       </div>
       <div class="hud-time"><span id="timeValue">90</span><small>s</small></div>
@@ -83,15 +114,22 @@
     <div id="stage" class="stage">
       <div class="stage__bg" id="stageBg"></div>
       <div class="stage__vignette"></div>
-      <div class="exit-mark" id="exitMark"><span data-i18n="exit">出口</span></div>
-      <div class="shelf" id="shelf"></div>
-      <div class="lane" id="lanes"></div>
-      <div class="lord" id="lord">
-        <img id="lordImg" src="assets/img/lord-sleep.webp" alt="殿様">
-        <div class="zzz" id="zzz" aria-hidden="true"><b>Z</b><b>z</b><b>z</b></div>
-        <span class="lord__cry" id="lordCry"></span>
+      <div class="stage__warn" id="stageWarn"></div>
+      <div class="aims" id="aims"></div>
+      <div class="watcher" id="watcher">
+        <img id="watcherImg" src="assets/img/lord-sleep.webp" alt="">
       </div>
-      <div class="grab-guide" id="grabGuide"><span data-i18n="grab"></span></div>
+      <div class="warden-ui" id="wardenUi">
+        <div class="watcher__badge" id="wBadge" aria-live="polite">
+          <i class="watcher__ring" id="wRing"></i>
+          <b class="watcher__emoji" id="wEmoji">💤</b>
+          <span class="watcher__label" id="wLabel"></span>
+        </div>
+        <span class="watcher__cry" id="watcherCry"></span>
+      </div>
+      <div class="lane" id="lanes"></div>
+      <div class="start-line" id="startLine"><span data-i18n="startLine"></span></div>
+      <div class="grab-guide" id="grabGuide"><span></span></div>
       <div class="fx" id="fxLayer"></div>
       <div class="toast" id="toast"></div>
       <div class="turn-flash" id="turnFlash"></div>
@@ -133,6 +171,7 @@
 
   <!-- ============ result ============ -->
   <section id="resultScreen" class="screen result-screen">
+    <p class="result-stage" id="resultStage"></p>
     <h2 class="result-title" data-i18n="resTitle"></h2>
     <div class="result-table" id="resultTable"></div>
     <div class="result-actions">
@@ -151,6 +190,7 @@
         <li data-i18n="r3"></li>
         <li data-i18n="r4"></li>
         <li data-i18n="r5"></li>
+        <li data-i18n="r6"></li>
       </ol>
       <div class="modal__foot"><button class="primary-btn modal-close" data-i18n="ok"></button></div>
     </div>
