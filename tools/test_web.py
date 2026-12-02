@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""Chromium checks for TONO PANIC!! v0.3.0.
+"""Chromium checks for TONO PANIC!! v0.4.0.
 
 Run from the project root:
     LD_LIBRARY_PATH=/workspace/.runtime/libs python3 tools/test_web.py
 
 Serves the project on 127.0.0.1:8199, drives the real page at iPhone size and writes
-screenshots to downloads/tono-panic-v3-shots/.
+screenshots to downloads/tono-panic-v4-shots/.
 
-What v0.3.0 adds to the checks:
+What v0.4.0 adds to the checks:
+  * the title's treasure book (10 tiles, name + points, all loaded)
+  * the reference's poster art and paper UI are what is actually painted
+  * the reference pose set is wired in: two-frame sneak while moving, brake after a
+    release, the fusuma/pillar/tatami/cling hide poses, smoke when out, win on deposit
+
+What v0.3.0 added to the checks:
   * three stages on the title screen, and the noon 60/90/120 s choice
   * the warden is bigger, and on every stage and every player count the ninja's drawn
     area never touches the warden's drawn area (routes go round his left/right side)
@@ -22,7 +28,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-SHOTS = ROOT.parents[1] / 'downloads' / 'tono-panic-v3-shots'
+SHOTS = ROOT.parents[1] / 'downloads' / 'tono-panic-v4-shots'
 SHOTS.mkdir(parents=True, exist_ok=True)
 PORT = 8199
 
@@ -101,7 +107,7 @@ def extend(page, ms=120000):
 
 def rects(page, i=0):
     return page.evaluate("""(i)=>{
-      const n=document.querySelectorAll('.ninja')[i].querySelector('img').getBoundingClientRect();
+      const n=document.querySelectorAll('.ninja')[i].querySelector('.ninja__sprite').getBoundingClientRect();
       const w=document.getElementById('watcherImg').getBoundingClientRect();
       return {n:{l:n.left,t:n.top,r:n.right,b:n.bottom}, w:{l:w.left,t:w.top,r:w.right,b:w.bottom},
               stage:document.getElementById('stage').getBoundingClientRect().toJSON()};
@@ -140,6 +146,21 @@ def run(pw):
     assert all(c['name'] and c['diff'] for c in cards), f'stage card text missing {cards}'
     assert sum(c['on'] for c in cards) == 1, 'exactly one stage must be selected'
     print('stage cards', [(c['id'], c['name'], c['diff']) for c in cards])
+
+    # ---- v0.4.0: the reference's paper UI and treasure book
+    look = page.evaluate("""()=>({
+      body:getComputedStyle(document.getElementById('app')).backgroundColor,
+      stageBorder:getComputedStyle(document.getElementById('stage')).borderTopColor,
+      hero:document.querySelector('.hero__art').complete && document.querySelector('.hero__art').naturalWidth,
+      tiles:[...document.querySelectorAll('#collection .itemTile')].map(t=>({name:t.querySelector('b').textContent,
+            pts:t.querySelector('small').textContent, img:t.querySelector('img').naturalWidth})),
+      title:document.title}) """)
+    assert look['body'] == 'rgb(249, 239, 216)', f'paper background missing: {look["body"]}'
+    assert look['stageBorder'] == 'rgb(32, 45, 58)', f'navy stage frame missing: {look["stageBorder"]}'
+    assert look['hero'] and look['hero'] >= 1000, f'title poster art did not load: {look["hero"]}'
+    assert len(look['tiles']) == 10, f'treasure book has {len(look["tiles"])} tiles'
+    assert all(t['name'] and t['pts'] and t['img'] for t in look['tiles']), f'treasure tile contents {look["tiles"]}'
+    print('treasure book', [(t['name'], t['pts']) for t in look['tiles']][:4], '...')
 
     # noon offers 60/90/120 and shows the time row; the night hides it
     page.click('.stage-card[data-stage="noon-temple"]')
@@ -313,6 +334,27 @@ def run(pw):
     assert page.evaluate('()=>document.querySelector(".ninja__hiddenbadge").textContent').strip() != '', 'hidden badge text missing'
     shot('09-alert-hidden')
 
+    # ---- v0.4.0 pose set: two-frame sneak, brake, and the reference's hide poses
+    page.evaluate('()=>{TONO.backToAway();const p=TONO.G.players[0];p.caught=0;p.dead=false;p.hidden=false;p.held=false;p.p=0.2;}')
+    page.wait_for_timeout(80)
+    page.evaluate(HOLD, 0)
+    frames = set()
+    for _ in range(7):
+        page.wait_for_timeout(105)
+        frames.add(page.evaluate('()=>document.querySelector(".ninja__sprite").src.split("/").pop()'))
+    assert frames <= {'ninja-black-sneak.webp', 'ninja-black-sneak2.webp'}, f'walking frames {frames}'
+    assert len(frames) == 2, f'two-frame walk is not animating: {frames}'
+    page.evaluate(RELEASE, 0)
+    page.wait_for_timeout(40)
+    assert 'brake' in page.evaluate('()=>document.querySelector(".ninja__sprite").src'), 'no brake pose after release'
+    for pv, want in ((0.12, 'fusuma'), (0.5, 'pillar'), (0.86, 'tatami')):
+        page.evaluate('(v)=>{const p=TONO.G.players[0];p.p=v;p.hidden=true;p.held=false;p.pose=null;TONO.render();}', pv)
+        page.wait_for_timeout(60)
+        src = page.evaluate('()=>document.querySelector(".ninja__sprite").src.split("/").pop()')
+        assert want in src, f'p={pv}: hide pose {src}, expected {want}'
+    page.evaluate('()=>{const p=TONO.G.players[0];p.hidden=false;}')
+    print('pose set ok:', sorted(frames))
+
     # ---- every sleep window is 1.2 s .. 8.0 s
     gaps = page.evaluate('()=>{const a=[];for(let i=0;i<300;i++)a.push(TONO.sleepGap());return a}')
     assert min(gaps) >= 1200 and max(gaps) <= 8000, f'sleep window out of 1.2-8.0 s: {min(gaps)}..{max(gaps)}'
@@ -345,6 +387,7 @@ def run(pw):
     page.wait_for_function('()=>TONO.G.players[0].score>0', timeout=5000)
     page.evaluate(RELEASE, 0)
     assert page.evaluate('()=>TONO.G.players[0].score') == 1, 'scroll clear did not score'
+    assert 'win' in page.evaluate('()=>document.querySelector(".ninja__sprite").src'), 'no win pose after banking'
     shot('10-dojo-clear')
     # caught in the dojo only sends you back to the start
     page.evaluate('()=>{TONO.setP(0,0.6);}')
@@ -412,6 +455,7 @@ def run(pw):
         page.evaluate(RELEASE, 0)
         page.wait_for_timeout(1500)
     assert page.evaluate('()=>TONO.G.players[0].dead') is True, 'two catches did not eliminate'
+    assert 'smoke' in page.evaluate('()=>document.querySelector(".ninja__sprite").src'), 'no smoke pose when out'
     assert page.evaluate('()=>document.querySelectorAll(".puff--smoke").length') > 0 or page.evaluate('()=>document.querySelectorAll(".ninja.dead").length') > 0, 'no smoke effect'
     shot('12-night-eliminated')
     page.evaluate('()=>TONO.endMatch()')

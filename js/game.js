@@ -1,12 +1,17 @@
-/* TONO PANIC!! v0.3.0 — game logic.
+/* TONO PANIC!! v0.4.0 — game logic.
  * The match state lives in one plain object (G) and is drawn by a single rAF loop, so an
  * online mode can later share the same state without touching the DOM code.
  *
  * v0.3.0: three stages chosen on the title screen — 🌅 dawn dojo (kunoichi), ☀️ noon
- * temple (monk + dango), 🌙 night castle (sleeping lord + treasures) — plus the v0.3
- * feedback: a bigger warden, routes that go round his left/right side instead of over
- * him, a loud 0.45–0.75 s telegraph (❗ then 👀💢) before he judges you, and a sleep
- * window of 1.2–8.0 s that never lasts longer than eight seconds.
+ * temple (monk + dango), 🌙 night castle (sleeping lord + treasures) — plus a bigger
+ * warden, routes that go round his left/right side, a loud 0.45–0.75 s telegraph
+ * (❗ then 👀💢) and a sleep window of 1.2–8.0 s.
+ *
+ * v0.4.0 is the visual/UI fusion with the reference build. Nothing about the rules,
+ * timings, stages, voices or the portrait dock changed: the ninjas now use the
+ * reference's four-colour pose set (two-frame sneak / carry, brake on release, smoke
+ * out, win, and the fusuma / pillar / tatami / cling hide poses), and the title screen
+ * shows the treasure book. Every pose change is chosen in poseFor().
  *
  * Coordinates are fractions of the stage box: x across, y down. A ninja's `p` is his
  * progress along his own route (0 = start bar, 1 = the target zone at the back).
@@ -153,15 +158,20 @@
   };
 
   // ---------------------------------------------------------------- sprites
+  // The reference's four-colour ninja sheet: stand, two-frame sneak, two-frame carry,
+  // brake, two-frame escape, the four hide poses, smoke, panic and two-frame win.
   const POSES = {
-    idle: 'idle', sneak: 'sneak', stop: 'stop', flat: 'flat', hang: 'hang', peek: 'peek',
-    carry: 'carry', panic: 'panic', poof: 'poof', victory: 'victory', tumble: 'tumble', bow: 'bow'
+    idle: 'idle', sneak: 'sneak', sneak2: 'sneak2', carry: 'carry', carry2: 'carry2',
+    brake: 'brake', escape: 'escape', escape2: 'escape2', cling: 'cling',
+    fusuma: 'fusuma', pillar: 'pillar', tatami: 'tatami',
+    smoke: 'smoke', panic: 'panic', win: 'win', win2: 'win2'
   };
   const sprite = (color, pose) => `assets/img/ninja-${color}-${pose}.webp`;
 
   function preload() {
     const urls = [];
     DATA.players.forEach((pl) => Object.values(POSES).forEach((p) => urls.push(sprite(pl.color, p))));
+    ['title-art', 'bg-hall-opening'].forEach((n) => urls.push(`assets/img/${n}.webp`));
     DATA.stages.forEach((st) => {
       urls.push(st.bg);
       Object.values(st.warden.poses).forEach((n) => urls.push(`assets/img/${n}.webp`));
@@ -187,9 +197,31 @@
       b.classList.toggle('on', v === sec);
     });
     document.documentElement.dataset.stage = st.id;
-    $('.title-screen').style.backgroundImage =
-      `linear-gradient(180deg, rgba(10,6,20,.62) 0%, rgba(10,6,20,.78) 42%, rgba(6,4,12,.94) 100%), url(${st.bg})`;
+    $('#heroStage').textContent = `${st.emoji} ${T(st.nameKey)}`;
     $('#bestScore').textContent = bestOf(st, sec);
+    paintCollection();
+  }
+
+  // the treasure book under the stage picker: the reference's item art + our points
+  function paintCollection() {
+    const box = $('#collection');
+    if (!box) return;
+    if (box.childElementCount !== DATA.treasures.length) {
+      box.innerHTML = '';
+      DATA.treasures.forEach((t) => {
+        const d = document.createElement('div');
+        d.className = 'itemTile';
+        d.dataset.treasure = t.id;
+        d.innerHTML = `<img src="assets/img/treasure-${t.id}.webp" alt=""><b></b><small></small>`;
+        box.appendChild(d);
+      });
+    }
+    Array.from(box.children).forEach((el) => {
+      const def = treasureDef(el.dataset.treasure);
+      el.querySelector('b').textContent = treasureName(el.dataset.treasure);
+      el.querySelector('small').textContent = (def ? def.points : 0).toLocaleString() + ' pt';
+      el.querySelector('img').alt = treasureName(el.dataset.treasure);
+    });
   }
 
   function selectStage(id) {
@@ -222,6 +254,7 @@
       const el = document.createElement('div');
       el.className = 'ninja';
       const nimg = document.createElement('img');
+      nimg.className = 'ninja__sprite';
       nimg.alt = '';
       nimg.src = sprite(def.color, 'idle');
       const tag = document.createElement('span');
@@ -436,6 +469,7 @@
     const W = stageEl.clientWidth, H = stageEl.clientHeight;
     document.documentElement.style.setProperty('--stage-h', H + 'px');
     document.documentElement.classList.toggle('narrow-hud', W < 400);
+    document.documentElement.classList.toggle('tiny-hud', W < 300);
     $('#stageBg').style.backgroundImage = `url(${G.stage.bg})`;
 
     const w = G.stage.warden;
@@ -477,13 +511,28 @@
   // ---------------------------------------------------------------- sprites
   function atAim(p) { return p.p >= DATA.arrive - 0.004; }
 
+  // two frames at ~5 fps, like the reference's stepping animation
+  function animFrame() { return Math.floor(G.now / 190) % 2 === 1; }
+
+  // Which prop the ninja ducks behind when the warden's eyes open. The reference
+  // offers fusuma, pillar, tatami and clinging to the ceiling; we pick by how far into
+  // the room the ninja got, and give the outermost 4P lane the ceiling for variety.
+  function hidePose(p) {
+    if (p.idx === 3 && p.p < 0.42) return 'cling';
+    return p.p > 0.66 ? 'tatami' : p.p > 0.33 ? 'pillar' : 'fusuma';
+  }
+
   function poseFor(p) {
-    if (p.pose && G.now < p.poseUntil) return p.pose;
-    if (p.dead) return 'poof';
-    if (p.hidden) return p.p > 0.6 ? 'flat' : 'peek';
-    if (p.carrying) return 'carry';
-    if (atAim(p)) return 'peek';
-    return p.held ? 'sneak' : 'idle';
+    if (p.dead) return 'smoke';
+    if (p.pose && G.now < p.poseUntil) {
+      if (p.pose === 'win') return animFrame() ? 'win2' : 'win';
+      return p.pose;
+    }
+    if (p.hidden) return hidePose(p);
+    if (p.carrying) return animFrame() ? 'carry2' : 'carry';
+    if (atAim(p)) return 'idle';
+    if (p.held) return animFrame() ? 'sneak2' : 'sneak';
+    return 'idle';
   }
 
   function refreshSprites(force) {
@@ -492,9 +541,13 @@
     for (const p of G.players) {
       const pt = p.route ? pointAt(p.route, p.p) : { x: p.laneX || 0.5, y: G.stage.exitY };
       const x = pt.x * W, y = pt.y * H;
-      const scale = lerp(1.0, 0.86, p.p);
+      const scale = lerp(1.0, 0.9, p.p);
       p.el.style.transform = `translate(-50%, -100%) translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
       p.el.style.zIndex = String(10 + Math.round(pt.y * 100));
+      // right-side lanes look inwards (left), left-side lanes look inwards (right)
+      const face = (p.laneX || 0.5) > 0.5 ? -1 : 1;
+      p.el.style.setProperty('--face', face);
+      p.el.style.setProperty('--dir', face);
       const pose = poseFor(p);
       const src = sprite(p.def.color, POSES[pose] || 'idle');
       if (force || p.img.getAttribute('src') !== src) p.img.src = src;
@@ -503,7 +556,7 @@
       p.el.classList.toggle('at-aim', atAim(p));
       p.el.classList.toggle('dead', p.dead);
       p.badge.textContent = T('hiddenNow');
-      if (p.carrying) {
+      if (p.carrying && !p.hidden) {
         p.carryEl.style.display = '';
         const id = p.carrying.startsWith('dango') ? 'dango' : p.carrying.startsWith('scroll') ? 'scroll' : p.carrying;
         const src2 = `assets/img/treasure-${id}.webp`;
@@ -684,7 +737,7 @@
 
     if (G.stage.catchRule === 'eliminate' && p.caught >= DATA.catchesToEliminate) {
       p.dead = true;
-      p.pose = 'poof'; p.poseUntil = G.now + 700;
+      p.pose = 'smoke'; p.poseUntil = G.now + 700;
       puffAt(pt.x * 100, pt.y * 100, true);
       setTimeout(() => p.el.classList.add('dead'), 300);
       toast(T('eliminated'), 1500);
@@ -745,7 +798,7 @@
     p.items.push(p.carrying);
     const carried = p.carrying;
     p.carrying = null;
-    p.pose = 'victory'; p.poseUntil = G.now + 900;
+    p.pose = 'win'; p.poseUntil = G.now + 900;
     if (audioReady) { Audio.sfx.escape(); Audio.say(G.stage.warden.voice.clear); }
     const pt = pointAt(p.route, 0);
     popAt(pt.x * 100, pt.y * 95, label, '#ffe066');
@@ -779,6 +832,8 @@
     if (G.warden.state === 'stir' && !p.hidden) {
       p.hidden = true;
       if (audioReady) Audio.sfx.whoosh();
+    } else if (!p.hidden && !p.dead) {
+      p.pose = 'brake'; p.poseUntil = now() + 150;
     }
   }
 
@@ -958,6 +1013,7 @@
     const st = G.stage;
     $('#resultStage').textContent = `${st.emoji} ${T(st.nameKey)} · ${G.seconds}s`;
     const rows = G.players.slice().sort((a, b) => b.score - a.score || a.caught - b.caught || a.idx - b.idx);
+    if (rows[0]) $('#resultNinja').src = sprite(rows[0].def.color, 'win');
     const table = $('#resultTable');
     table.innerHTML = '';
     const unit = st.unit === 'dango' ? T('unitDango') : st.unit === 'clear' ? T('unitClear') : T('unitPoints');

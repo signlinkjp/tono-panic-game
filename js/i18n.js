@@ -1,7 +1,7 @@
-/* TONO PANIC!! — 12 language UI strings (v0.3.0: three stages).
+/* TONO PANIC!! — 12 language UI strings (v0.4.0: three stages + treasure book).
  * Language order follows the product brief: ja / en / zh-CN / zh-TW / ko / fr / de / es / it / pt / th / id
  *
- * v0.3.0 adds: the three stage cards, the warden's state badges (💤 / ❗ / 👀💢), the
+ * v0.4.0 adds: the treasure-book label. v0.3.0 adds: the three stage cards, the warden's state badges (💤 / ❗ / 👀💢), the
  * dango and scroll words, and a six-line how-to that covers all three stages.
  */
 window.I18N = {
@@ -43,6 +43,7 @@ window.I18N = {
       dangoGet: '🍡 いただき！', dangoTake: '🍡 +1', scrollGet: '巻物をとった！', clearRun: 'クリア！',
       unitClear: 'クリア', unitDango: '個', unitPoints: '点',
       bestStage: 'このステージの最高記録',
+      collection: '宝物帳',
       startLine: 'スタート／出口',
       soloScore: 'あなたの得点', rival: '通信枠',
       resTitle: '結果発表', rank: '順位', treasures: '盗んだ宝物', status: '状態', alive: '生存', out: '脱落',
@@ -89,6 +90,7 @@ window.I18N = {
       dangoGet: '🍡 Got one!', dangoTake: '🍡 +1', scrollGet: 'Scroll taken!', clearRun: 'Cleared!',
       unitClear: 'clears', unitDango: 'dango', unitPoints: 'pts',
       bestStage: 'Best on this stage',
+      collection: 'Treasure book',
       startLine: 'START / EXIT',
       soloScore: 'Your score', rival: 'Rival slot',
       resTitle: 'Results', rank: 'Rank', treasures: 'Treasures', status: 'Status', alive: 'Alive', out: 'Out',
@@ -135,6 +137,7 @@ window.I18N = {
       dangoGet: '🍡 得手！', dangoTake: '🍡 +1', scrollGet: '拿到卷轴！', clearRun: '通关！',
       unitClear: '通关', unitDango: '个', unitPoints: '分',
       bestStage: '本关最高记录',
+      collection: '宝物图鉴',
       startLine: '起点／出口',
       soloScore: '你的得分', rival: '联机位',
       resTitle: '结果', rank: '名次', treasures: '偷到的宝物', status: '状态', alive: '存活', out: '出局',
@@ -181,6 +184,7 @@ window.I18N = {
       dangoGet: '🍡 得手！', dangoTake: '🍡 +1', scrollGet: '拿到卷軸！', clearRun: '通關！',
       unitClear: '通關', unitDango: '個', unitPoints: '分',
       bestStage: '本關最高紀錄',
+      collection: '寶物圖鑑',
       startLine: '起點／出口',
       soloScore: '你的得分', rival: '連線位',
       resTitle: '結果', rank: '名次', treasures: '偷到的寶物', status: '狀態', alive: '存活', out: '出局',
@@ -227,6 +231,7 @@ window.I18N = {
       dangoGet: '🍡 하나 획득!', dangoTake: '🍡 +1', scrollGet: '두루마리 획득!', clearRun: '클리어!',
       unitClear: '클리어', unitDango: '개', unitPoints: '점',
       bestStage: '이 스테이지 최고 기록',
+      collection: '보물 도감',
       startLine: '시작／출구',
       soloScore: '내 점수', rival: '통신 자리',
       resTitle: '결과', rank: '순위', treasures: '훔친 보물', status: '상태', alive: '생존', out: '탈락',
@@ -273,6 +278,7 @@ window.I18N = {
       dangoGet: '🍡 Récupéré !', dangoTake: '🍡 +1', scrollGet: 'Rouleau pris !', clearRun: 'Réussi !',
       unitClear: 'réussites', unitDango: 'dango', unitPoints: 'pts',
       bestStage: 'Meilleur score du niveau',
+      collection: 'Livre des trésors',
       startLine: 'DÉPART / SORTIE',
       soloScore: 'Ton score', rival: 'Place en ligne',
       resTitle: 'Résultats', rank: 'Rang', treasures: 'Trésors', status: 'État', alive: 'En jeu', out: 'Éliminé',
@@ -319,6 +325,7 @@ window.I18N = {
       dangoGet: '🍡 Erwischt!', dangoTake: '🍡 +1', scrollGet: 'Schriftrolle!', clearRun: 'Geschafft!',
       unitClear: 'geschafft', unitDango: 'Dango', unitPoints: 'Pkt.',
       bestStage: 'Bestwert dieser Stufe',
+      collection: 'Schatzkammer',
       startLine: 'START / AUSGANG',
       soloScore: 'Deine Punkte', rival: 'Online-Platz',
       resTitle: 'Ergebnis', rank: 'Platz', treasures: 'Schätze', status: 'Status', alive: 'Dabei', out: 'Raus',
@@ -365,6 +372,7 @@ window.I18N = {
       dangoGet: '¡🍡 Conseguido!', dangoTake: '🍡 +1', scrollGet: '¡Pergamino!', clearRun: '¡Completado!',
       unitClear: 'logros', unitDango: 'dango', unitPoints: 'pts',
       bestStage: 'Récord de este escenario',
+      collection: 'Libro de tesoros',
       startLine: 'SALIDA / INICIO',
       soloScore: 'Tus puntos', rival: 'Puesto online',
       resTitle: 'Resultados', rank: 'Puesto', treasures: 'Tesoros', status: 'Estado', alive: 'En juego', out: 'Fuera',
@@ -411,6 +419,7 @@ window.I18N = {
       dangoGet: '🍡 Preso!', dangoTake: '🍡 +1', scrollGet: 'Pergamena presa!', clearRun: 'Completato!',
       unitClear: 'completati', unitDango: 'dango', unitPoints: 'pt',
       bestStage: 'Record di questo livello',
+      collection: 'Libro dei tesori',
       startLine: 'VIA / USCITA',
       soloScore: 'I tuoi punti', rival: 'Posto online',
       resTitle: 'Risultati', rank: 'Posizione', treasures: 'Tesori', status: 'Stato', alive: 'In gara', out: 'Fuori',
@@ -457,6 +466,7 @@ window.I18N = {
       dangoGet: '🍡 Peguei!', dangoTake: '🍡 +1', scrollGet: 'Pergaminho!', clearRun: 'Concluído!',
       unitClear: 'concluídos', unitDango: 'dango', unitPoints: 'pts',
       bestStage: 'Recorde desta fase',
+      collection: 'Livro dos tesouros',
       startLine: 'INÍCIO / SAÍDA',
       soloScore: 'Seus pontos', rival: 'Vaga online',
       resTitle: 'Resultado', rank: 'Posição', treasures: 'Tesouros', status: 'Situação', alive: 'Na disputa', out: 'Fora',
@@ -503,6 +513,7 @@ window.I18N = {
       dangoGet: '🍡 ได้แล้ว!', dangoTake: '🍡 +1', scrollGet: 'ได้ม้วนคัมภีร์!', clearRun: 'ผ่านด่าน!',
       unitClear: 'ครั้ง', unitDango: 'ลูก', unitPoints: 'คะแนน',
       bestStage: 'สถิติของด่านนี้',
+      collection: 'สมุดสมบัติ',
       startLine: 'เริ่ม／ทางออก',
       soloScore: 'คะแนนของคุณ', rival: 'ช่องออนไลน์',
       resTitle: 'ผลการแข่งขัน', rank: 'อันดับ', treasures: 'สมบัติที่ขโมยได้', status: 'สถานะ', alive: 'ยังอยู่', out: 'ตกรอบ',
@@ -549,6 +560,7 @@ window.I18N = {
       dangoGet: '🍡 Dapat!', dangoTake: '🍡 +1', scrollGet: 'Gulungan didapat!', clearRun: 'Selesai!',
       unitClear: 'selesai', unitDango: 'dango', unitPoints: 'poin',
       bestStage: 'Rekor stage ini',
+      collection: 'Buku harta',
       startLine: 'MULAI / KELUAR',
       soloScore: 'Skormu', rival: 'Slot online',
       resTitle: 'Hasil', rank: 'Peringkat', treasures: 'Harta curian', status: 'Status', alive: 'Bertahan', out: 'Gugur',

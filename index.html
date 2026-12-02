@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" data-text="s">
 <head>
 <meta charset="utf-8">
 <title>TONO PANIC!! とのパニック</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="screen-orientation" content="portrait">
-<meta name="theme-color" content="#160f2a">
+<meta name="theme-color" content="#fff7de">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="description" content="監視キャラの隙に、宝・お団子・巻物を盗み出せ！ 朝の道場・お昼のお寺・夜のお城の3ステージ。長押しでしのび足、予兆を見て指を離す和風パーティーゲーム。">
 <link rel="icon" href="assets/img/icon-192.png">
 <link rel="apple-touch-icon" href="assets/img/icon-180.png">
@@ -33,15 +33,33 @@
 
   <!-- ============ title ============ -->
   <section id="titleScreen" class="screen title-screen">
-    <div class="title-top">
+    <div class="homebar">
+      <div class="brandbox">
+        <img src="assets/img/icon-192.png" alt="">
+        <b>TONO PANIC<span>!!</span></b>
+      </div>
+      <div class="title-links">
+        <button class="ghost-btn" id="btnHowto"><i>▤</i><span data-i18n="howto"></span></button>
+        <button class="ghost-btn" id="btnSettings"><i>⚙</i><span data-i18n="settings"></span></button>
+        <button class="ghost-btn ghost-btn--pro" id="btnPro"><span data-i18n="pro"></span></button>
+      </div>
+    </div>
+
+    <div class="masthead">
       <div class="logo">
-        <span class="logo-main">TONO PANIC<em>!!</em></span>
-        <span class="logo-sub">とのパニック</span>
+        <span class="logo-main"><i>TONO</i> <b>PANIC</b><em>!!</em></span>
+        <span class="logo-sub">とのパニック‼︎</span>
       </div>
       <p class="tagline" data-i18n="tagline"></p>
     </div>
 
-    <div class="title-menu">
+    <div class="hero">
+      <img class="hero__art" src="assets/img/title-art.webp" alt="">
+      <div class="hero__fade"></div>
+      <span class="hero__tag"><i>◆</i><span id="heroStage"></span></span>
+    </div>
+
+    <div class="launch">
       <p class="pick-label"><span data-i18n="stagePick"></span></p>
       <div class="stage-list" id="stageList">
         <button class="stage-card" data-stage="morning-dojo">
@@ -89,14 +107,14 @@
       </div>
 
       <button class="primary-btn start-btn" id="btnStart" data-i18n="start"></button>
-
-      <div class="title-links">
-        <button class="ghost-btn" id="btnHowto" data-i18n="howto"></button>
-        <button class="ghost-btn" id="btnSettings" data-i18n="settings"></button>
-        <button class="ghost-btn ghost-btn--pro" id="btnPro" data-i18n="pro"></button>
-      </div>
-      <p class="best-line"><span data-i18n="bestStage"></span>: <b id="bestScore">0</b></p>
     </div>
+
+    <div class="sectionHead">
+      <h2><i>▣</i><span data-i18n="collection"></span></h2>
+      <span class="best"><i>♛</i><span data-i18n="bestStage"></span> <b id="bestScore">0</b></span>
+    </div>
+    <div class="collection" id="collection"></div>
+
     <footer class="credit-line" data-i18n="credit"></footer>
   </section>
 
@@ -171,6 +189,7 @@
 
   <!-- ============ result ============ -->
   <section id="resultScreen" class="screen result-screen">
+    <div class="result-hero"><img id="resultNinja" src="assets/img/ninja-black-win.webp" alt=""></div>
     <p class="result-stage" id="resultStage"></p>
     <h2 class="result-title" data-i18n="resTitle"></h2>
     <div class="result-table" id="resultTable"></div>

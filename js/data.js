@@ -1,4 +1,4 @@
-/* TONO PANIC!! — game data (v0.3.0).
+/* TONO PANIC!! — game data (v0.4.0).
  * Everything a designer tunes lives here: the three stages, their warden, the route
  * geometry, the sleep/telegraph timings and the things worth stealing.
  *
@@ -8,7 +8,7 @@
  * what keeps the ninja from walking over him.
  */
 window.DATA = {
-  version: '0.3.0',
+  version: '0.4.0',
   title: 'TONO PANIC!!',
   subtitle: 'とのパニック',
 
@@ -56,10 +56,11 @@ window.DATA = {
                'magatama', 'fan', 'maneki', 'crown', 'dragon'],
 
   players: [
-    { id: 'p1', color: 'black', hex: '#2b2b33', accent: '#ffd76a' },
-    { id: 'p2', color: 'red',   hex: '#d8402f', accent: '#ffe08a' },
-    { id: 'p3', color: 'blue',  hex: '#2a5fd0', accent: '#ffe08a' },
-    { id: 'p4', color: 'green', hex: '#2f8a4a', accent: '#ffe08a' }
+    // the reference sheet's four outfits, with the exact colours its pads used
+    { id: 'p1', color: 'black', hex: '#303d4a', accent: '#ffd76a' },
+    { id: 'p2', color: 'red',   hex: '#ca4740', accent: '#ffe08a' },
+    { id: 'p3', color: 'blue',  hex: '#367cc5', accent: '#ffe08a' },
+    { id: 'p4', color: 'green', hex: '#398d62', accent: '#ffe08a' }
   ],
 
   // Where the ninjas stand once they reach the back of the room, per player count.
