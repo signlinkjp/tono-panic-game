@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chromium checks for TONO PANIC!! v0.4.0.
+"""Chromium checks for NIN×2 v0.4.2.
 
 Run from the project root:
     LD_LIBRARY_PATH=/workspace/.runtime/libs python3 tools/test_web.py
@@ -207,7 +207,7 @@ def run(pw):
         page.click(f'#textSeg button[data-size="{lvl}"]')
         page.wait_for_timeout(60)
         sizes[lvl] = page.evaluate('()=>getComputedStyle(document.documentElement).fontSize')
-    assert sizes == {'s': '19px', 'm': '22px', 'l': '26px'}, f'text sizes {sizes}'
+    assert sizes == {'s': '26px', 'm': '30px', 'l': '34px'}, f'text sizes {sizes}'
     page.select_option('#langSelect', 'en')
     page.wait_for_timeout(120)
     assert 'Dawn Dojo' in page.locator('.stage-card').first.inner_text(), 'language switch did not repaint the stage cards'
