@@ -1,4 +1,4 @@
-/* NIN×2 v0.4.2 — game logic.
+/* NIN×2 v0.4.3 — game logic.
  * The match state lives in one plain object (G) and is drawn by a single rAF loop, so an
  * online mode can later share the same state without touching the DOM code.
  *
@@ -104,6 +104,7 @@
   function shiftClocks(d) {
     if (!d) return;
     if (G.warden.until) G.warden.until += d;
+    if (G.warden.nextAt) G.warden.nextAt += d;
     if (G.endAt) G.endAt += d;
     if (G.startAt) G.startAt += d;
     G.players.forEach((p) => { if (p.stunnedUntil) p.stunnedUntil += d; });
@@ -243,7 +244,7 @@
     G.mode = clamp(mode, 1, DATA.maxPlayers);
     G.single = G.mode === 1;
     G.seconds = seconds;
-    G.alert = 0; G.resultShown = false; G.grabGuideOn = false;
+    G.alert = st.aim.kind === 'shelf' ? 1 : 0; G.resultShown = false; G.grabGuideOn = false;
     G.players = []; G.aims = []; G.routes = [];
     $$('.pbtn').forEach((b) => b.classList.remove('dead', 'held', 'at-shelf'));
     laneEl.innerHTML = ''; aimsEl.innerHTML = '';
@@ -292,13 +293,14 @@
       aim.order.forEach((tid, i) => {
         const def = treasureDef(tid);
         addAim({ id: tid, label: String(def.points), x: aim.cols[i % 5], y: aim.rows[Math.floor(i / 5)],
-                 img: `assets/img/treasure-${tid}.webp`, kind: 'treasure', points: def.points, rare: def.tier >= 2 });
+                 img: `assets/img/treasure-${tid}.webp`, kind: 'treasure', points: def.points, tier: def.tier, rare: def.tier === 3 });
       });
     } else if (aim.kind === 'dango') {
-      aim.items.forEach((it, i) => {
-        addAim({ id: 'dango' + i, label: '+1', x: it.x, y: it.y,
+      for (let i = 0; i < G.mode; i++) {
+        const x = 0.5 + (i - (G.mode - 1) / 2) * 0.20;
+        addAim({ id: 'dango' + i, label: '', x, y: aim.itemY,
                  img: 'assets/img/treasure-dango.webp', kind: 'dango', points: 1 });
-      });
+      }
     } else {
       aim.items.forEach((it, i) => {
         addAim({ id: 'scroll' + i, label: '', x: it.x, y: it.y,
@@ -313,6 +315,7 @@
     el.className = 'slot slot--' + o.kind + (o.rare ? ' rare' : '');
     el.type = 'button';
     el.dataset.aim = o.id;
+    if (o.tier) el.dataset.tier = String(o.tier);
     const img = document.createElement('img');
     img.alt = '';
     img.src = o.img;
@@ -388,81 +391,63 @@
     }
   }
 
-  // The warden's box in stage fractions — the one place that decides where his body is.
+  // Maximize the guard within the real stage, including its alert animation.
+  // Keep a small upper shelf and room for side passages and lower-floor curves.
   function wardenBox() {
-    if (!G.stage) return { left: 0.39, right: 0.61, top: 0.55, bottom: 0.8, cx: 0.5 };
+    if (!G.stage) return { left: 0.39, right: 0.61, top: 0.2, bottom: 0.6, cx: 0.5, halfW: 0.11, h: 0.4 };
     const W = stageEl.clientWidth || 390, H = stageEl.clientHeight || 560;
     const w = G.stage.warden;
-    // Reserve room for both ninja side routes and the warden's 14% alert animation.
     const ninjaHalf = H * DATA.ninjaH * DATA.ninjaAspect / (2 * W);
-    const reserve = G.mode >= 3 ? 0.05 : 0;
-    const maxHalf = Math.max(0.08, 0.5 - 2 * ninjaHalf - 0.022 - reserve - 0.008) / 1.16;
-    const h = Math.min(w.h, maxHalf * 2 * W / (H * w.aspect));
+    const reserve = G.mode >= 3 ? 0.035 : 0;
+    const maxHalf = Math.max(0.01, 0.5 - 2 * ninjaHalf - 0.022 - reserve - 0.012) / 1.16;
+    const maxVertical = (0.68 - w.topReserve) / 1.16;
+    const h = Math.min(w.h, maxVertical, maxHalf * 2 * W / (H * w.aspect));
     const halfW = H * h * w.aspect / (2 * W);
-    const top = w.bottom - w.h; // preserve the upper anchor if the sprite must shrink
+    const top = w.topReserve + h * 0.16;
     return { left: w.x - halfW, right: w.x + halfW, top, bottom: top + h, cx: w.x, halfW, h };
   }
 
-  // Where the ninja's feet may stand: just above the warden's head, never on him.
-  function arriveY() {
-    const b = wardenBox();
-    // leave room for the enlarged warden's alert animation
-    return b.top - Math.max(0.052, b.h * 0.16);
-  }
+  function arriveY() { return Math.max(0.18, wardenBox().top + 0.025); }
 
   function computeLanes(n) {
     const W = stageEl.clientWidth || 390, H = stageEl.clientHeight || 560;
     const b = wardenBox();
-    const ninjaHalf = (H * DATA.ninjaH * DATA.ninjaAspect / 2) / W;
-    const gap = 0.022;
-    const innerR = b.cx + b.halfW * 1.16 + ninjaHalf + gap;
-    const outerR = Math.min(1 - ninjaHalf - 0.008, innerR + 0.115);
-    const R = innerR, L = 1 - innerR, OR = outerR, OL = 1 - outerR;
-    const byCount = {
-      1: [R],
-      2: [R, L],
-      3: [R, L, OR],
-      4: [R, L, OR, OL]
-    };
-    return byCount[n] || byCount[4];
+    const ninjaHalf = H * DATA.ninjaH * DATA.ninjaAspect / (2 * W);
+    const innerR = b.cx + b.halfW * 1.16 + ninjaHalf + 0.022;
+    const outerR = Math.min(1 - ninjaHalf - 0.012, innerR + 0.115);
+    return [innerR, 1 - innerR, outerR, 1 - outerR].slice(0, n);
   }
 
-  function makeRoute(startY, laneX, targetX, arrY) {
-    const sign = targetX >= laneX ? 1 : -1;
-    const corner = { x: laneX, y: arrY };
-    const ctl = { x: laneX, y: arrY - 0.05 };
-    const after = { x: laneX + sign * 0.06, y: arrY };
-    const segs = [
-      { a: { x: laneX, y: startY }, b: corner },
-      { a: corner, c: ctl, b: after },
-      { a: after, b: { x: targetX, y: arrY } }
-    ];
-    // sample into a polyline with cumulative length so p is time-proportional
-    const pts = [];
-    for (const s of segs) {
-      const steps = s.c ? 16 : 24;
-      for (let i = 1; i <= steps; i++) {
-        const t = i / steps;
-        if (s.c) {
-          const u = 1 - t;
-          pts.push({
-            x: u * u * s.a.x + 2 * u * t * s.c.x + t * t * s.b.x,
-            y: u * u * s.a.y + 2 * u * t * s.c.y + t * t * s.b.y
-          });
-        } else {
-          pts.push({ x: lerp(s.a.x, s.b.x, t), y: lerp(s.a.y, s.b.y, t) });
-        }
-      }
+  // Distinct lower-floor paths fan out, then follow the safe side passages.
+  // Carrying loot takes a different curve home, with identical endpoints.
+  function makeRoute(startY, laneX, index, arrY, returning = false) {
+    const W = stageEl.clientWidth || 390, H = stageEl.clientHeight || 560;
+    const b = wardenBox();
+    const side = index % 2 === 0 ? 1 : -1;
+    const outer = index >= 2;
+    const nh = H * DATA.ninjaH * DATA.ninjaAspect / (2 * W);
+    const fit = x => clamp(x, nh + 0.012, 1 - nh - 0.012);
+    const startX = fit(0.5 + side * (outer ? 0.31 : 0.105));
+    const safeY = Math.min(startY, b.bottom + DATA.ninjaH + 0.025);
+    const bendY = (startY + safeY) / 2;
+    const variant = G.stage.aim.kind === 'shelf' ? 0.12 : G.stage.aim.kind === 'dango' ? 0.07 : 0.035;
+    const bendX = fit(returning ? laneX + side * variant : startX - side * (outer ? variant * .35 : variant));
+    const goalY = arrY + (outer ? DATA.ninjaH * 0.9 : 0);
+    const first = { x: startX, y: startY };
+    const mid = { x: laneX, y: safeY };
+    const pts = [first];
+    for (let i = 1; i <= 32; i++) {
+      const t = i / 32, u = 1 - t;
+      pts.push({ x: u*u*first.x + 2*u*t*bendX + t*t*mid.x,
+                 y: u*u*first.y + 2*u*t*bendY + t*t*mid.y });
     }
-    const first = { x: segs[0].a.x, y: segs[0].a.y };
-    const all = [first, ...pts];
+    for (let i = 1; i <= 32; i++) pts.push({ x: laneX, y: lerp(safeY, goalY, i / 32) });
     const cum = [0];
-    for (let i = 1; i < all.length; i++) {
-      const dx = all[i].x - all[i - 1].x, dy = all[i].y - all[i - 1].y;
-      cum.push(cum[i - 1] + Math.hypot(dx, dy));
+    for (let i = 1; i < pts.length; i++) {
+      const dx = (pts[i].x - pts[i-1].x) * W, dy = (pts[i].y - pts[i-1].y) * H;
+      cum.push(cum[i-1] + Math.hypot(dx,dy));
     }
-    const total = cum[cum.length - 1] || 1;
-    return { pts: all, cum, total };
+    return { pts, cum, total: cum[cum.length-1] || 1 };
   }
 
   function pointAt(route, p) {
@@ -487,29 +472,43 @@
     watcherEl.style.left = (w.x * 100) + '%';
     watcherEl.style.top = (b.bottom * 100) + '%';
     watcherEl.style.setProperty('--warden-h', (H * b.h).toFixed(1) + 'px');
+    watcherEl.style.setProperty('--warden-w', (W * b.halfW * 2).toFixed(1) + 'px');
     // Keep the warning below the enlarged watcher, clear of the collectible shelf.
     badgeEl.style.left = (w.x * 100) + '%';
     badgeEl.style.top = ((b.bottom + 0.016) * 100) + '%';
-    $('#watcherCry').style.top = (Math.min(0.92, b.bottom + 0.21) * 100) + '%';
+    $('#watcherCry').style.top = (Math.min(0.84, b.bottom + 0.18) * 100) + '%';
 
     G.aims.forEach((a) => {
       a.el.style.left = (a.x * 100) + '%';
       a.el.style.top = (a.y * 100) + '%';
-      a.el.style.setProperty('--slot-h', (H * (G.stage.aim.kind === 'shelf' ? 0.062 : 0.075)).toFixed(1) + 'px');
+      const shelf = G.stage.aim.kind === 'shelf';
+      const slotH = shelf ? Math.min(H * 0.049, W * 0.10) : Math.min(H * 0.066, W * 0.14);
+      a.el.style.setProperty('--slot-h', slotH.toFixed(1) + 'px');
+      a.el.style.setProperty('--slot-w', (W * (shelf ? 0.14 : 0.18)).toFixed(1) + 'px');
     });
 
     // routes: one lane per player, all of them outside the warden's body
     const lanes = computeLanes(G.mode);
     const arrY = arriveY();
-    const txs = DATA.targetXs[G.mode] || DATA.targetXs[1];
     G.geo = { W, H, arriveY: arrY, lanes, box: b };
+    const ns = 'http://www.w3.org/2000/svg', guides = $('#routeGuides');
+    guides.replaceChildren();
     G.players.forEach((p, i) => {
       p.laneX = lanes[i];
-      p.route = makeRoute(G.stage.exitY - i * 0.018, lanes[i], txs[i], arrY);
+      const sy = G.stage.exitY - i * 0.018;
+      p.outRoute = makeRoute(sy, lanes[i], i, arrY, false);
+      p.returnRoute = makeRoute(sy, lanes[i], i, arrY, true);
+      p.route = p.carrying ? p.returnRoute : p.outRoute;
       G.routes[i] = p.route;
+      const guide = document.createElementNS(ns, 'polyline');
+      guide.setAttribute('points', p.outRoute.pts.map(q => (q.x*100).toFixed(2)+','+(q.y*100).toFixed(2)).join(' '));
+      guide.setAttribute('stroke', p.def.accent);
+      guide.setAttribute('fill', 'none');
+      guide.setAttribute('vector-effect', 'non-scaling-stroke');
+      guides.appendChild(guide);
     });
-    // the hint banner lives at the top of the room, where no actor ever stands
-    grabGuideEl.style.top = '4%';
+    // Keep the grab cue below the guardian, off the item row.
+    grabGuideEl.style.top = (Math.min(0.88, b.bottom + 0.23) * 100) + '%';
     refreshSprites(false);
   }
   window.addEventListener('resize', resize);
@@ -620,8 +619,49 @@
   }
 
   // ---------------------------------------------------------------- warden
-  function sleepGap() { return rand(DATA.sleepMin, DATA.sleepMax); }
-  function stirMs() { return rand(G.stage.warden.stir[0], G.stage.warden.stir[1]); }
+  function castleLevel() {
+    let level = 1;
+    for (const p of G.players) {
+      if (p.dead || !p.carrying) continue;
+      const d = treasureDef(p.carrying);
+      if (d) level = Math.max(level, d.tier);
+    }
+    return level;
+  }
+  function castleProfile() {
+    return G.stage && G.stage.aim.kind === 'shelf' ? DATA.castleAlert[castleLevel()] : null;
+  }
+  function sleepGap() {
+    const profile = castleProfile();
+    return profile ? rand(...profile.sleep) : rand(DATA.sleepMin, DATA.sleepMax);
+  }
+  function stirMs() {
+    const profile = castleProfile();
+    return profile ? rand(...profile.stir) : rand(...G.stage.warden.stir);
+  }
+  function syncAlert() {
+    if (!G.stage) return;
+    const castle = G.stage.aim.kind === 'shelf';
+    const level = castle ? castleLevel() : (G.players.some(p => !p.dead && p.carrying) ? 1 : 0);
+    const prev = G.alert;
+    if (level === prev) return;
+    G.alert = level;
+    Audio.setTension(level);
+    if (level > prev && audioReady) Audio.sfx.alert();
+    // Never interrupt a cue or open the eyes without warning.
+    // A new high-tier grab immediately brings the next cue closer, even if
+    // the previous sleep deadline was many seconds away.
+    if (castle && G.warden.state === 'away' && G.phase === 'play') {
+      const t = now(), profile = DATA.castleAlert[level];
+      if (level > prev) {
+        const next = t + (profile.firstWake ? rand(...profile.firstWake) : rand(...profile.sleep));
+        G.warden.nextAt = G.warden.nextAt ? Math.min(G.warden.nextAt, next) : next;
+      } else {
+        G.warden.nextAt = t + sleepGap();
+      }
+    }
+    updateHud();
+  }
   function alertMs() { return rand(G.stage.warden.alert[0], G.stage.warden.alert[1]); }
 
   function paintWarden(force) {
@@ -643,7 +683,8 @@
   }
 
   function resetWarden(initial) {
-    G.warden = { state: 'away', until: 0, dur: 0, nextAt: now() + rand(1600, 2600), cycles: 0, seeded: !!initial };
+    G.warden = { state: 'away', until: 0, dur: 0, nextAt: now() + (G.stage.aim.kind === 'shelf' ? sleepGap() : rand(1600, 2600)), cycles: 0, seeded: !!initial };
+    Audio.setTension(G.alert);
     paintWarden(true);
     stopMokugyo();
     if (!initial) startMokugyo();
@@ -737,6 +778,8 @@
       const aim = G.aims.find((a) => a.id === p.carrying);
       if (aim) { aim.state = 'gone'; paintAim(aim); setTimeout(() => { aim.state = 'ready'; paintAim(aim); }, G.stage.aim.restock); }
       p.carrying = null;
+      p.route = p.outRoute; G.routes[p.idx] = p.route;
+      syncAlert();
       toast(T('confiscated'), 1000);
     }
     if (audioReady) Audio.sfx.caught();
@@ -787,6 +830,8 @@
   function grab(p, aim) {
     aim.state = 'carried'; paintAim(aim);
     p.carrying = aim.id;
+    p.route = p.returnRoute; G.routes[p.idx] = p.route;
+    syncAlert();
     if (audioReady) Audio.sfx.coin();
     vibrate(15);
     const label = aim.kind === 'treasure' ? treasureName(aim.id) + ' +' + aim.points
@@ -798,10 +843,10 @@
 
   function deposit(p) {
     const aim = G.aims.find((a) => a.id === p.carrying);
-    let gain = 1, label = '🍡 +1';
+    let gain = 1, label = '🍡';
     if (aim) {
       gain = aim.points;
-      label = '+' + (aim.kind === 'dango' ? '🍡' : gain);
+      label = aim.kind === 'dango' ? '🍡' : '+' + gain;
       aim.state = 'gone'; paintAim(aim);
       setTimeout(() => { aim.state = 'ready'; paintAim(aim); }, G.stage.aim.restock);
     }
@@ -809,6 +854,8 @@
     p.items.push(p.carrying);
     const carried = p.carrying;
     p.carrying = null;
+    p.route = p.outRoute; G.routes[p.idx] = p.route;
+    syncAlert();
     p.pose = 'win'; p.poseUntil = G.now + 900;
     if (audioReady) { Audio.sfx.escape(); Audio.say(G.stage.warden.voice.clear); }
     const pt = pointAt(p.route, 0);
@@ -928,9 +975,7 @@
     G.lastFrame = ts;
     if (!G.pausedAt && G.phase === 'play') G.timeLeft = Math.max(0, (G.endAt - ts) / 1000);
 
-    let alert = 0;
-    G.players.forEach((p) => { if (p.carrying) { const d = treasureDef(p.carrying); alert = Math.max(alert, d ? d.tier : 1); } });
-    if (alert !== G.alert) { G.alert = alert; Audio.setTension(alert); if (alert > 0 && audioReady) Audio.sfx.alert(); }
+    syncAlert();
 
     if (G.phase === 'play') {
       for (const p of G.players) {
@@ -1003,6 +1048,7 @@
     $('#timeValue').textContent = Math.max(0, Math.ceil(G.timeLeft));
     $('.hud-time').classList.toggle('warn', G.timeLeft <= 10);
     const dots = $('#alertDots').children;
+    $('#alertDots').setAttribute('aria-label', T('alert') + ' ' + G.alert);
     for (let i = 0; i < dots.length; i++) dots[i].classList.toggle('on', i < G.alert && G.alert > 0);
   }
 
