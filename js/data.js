@@ -1,4 +1,4 @@
-/* NIN×NIN — game data (v0.4.0).
+/* NIN×2 — game data (v0.4.0).
  * Everything a designer tunes lives here: the three stages, their warden, the route
  * geometry, the sleep/telegraph timings and the things worth stealing.
  *
@@ -8,9 +8,9 @@
  * what keeps the ninja from walking over him.
  */
 window.DATA = {
-  version: '0.4.1',
-  title: 'NIN×NIN',
-  subtitle: 'ニンニン',
+  version: '0.4.2',
+  title: 'NIN×2',
+  subtitle: '',
 
   // ---- match ----
   countdownSeconds: 3,
