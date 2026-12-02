@@ -23,6 +23,13 @@
 - 生成画はチェッカー背景付きの不透明RGBだったため、元画像の下顔（鼻下〜アゴ）だけを楕円マスクで合成し、元の α チャンネルはバイト単位で維持（4枚とも α 差分 0、サイズ・内容 bbox も不変）。
 - ゲーム内（夜のお城・寝ている／むくり／起きた／笑い）で実画面を確認し、口元・ポーズ・表情が崩れていないこと、透過が保たれていることを目視確認した。
 
+### TestFlight Build 106（2026-12-02）
+
+- ワークフロー `ios-testflight.yml` run #6（`signing=manual`, `upload=yes`）→ IPA 書き出し・`UPLOAD SUCCEEDED with no errors`（警告は将来のSDK必須化のみ）。
+- ASC API：Build **106** が `processingState=VALID`、`internalBuildState=IN_BETA_TESTING`、`autoNotifyEnabled=true`。内部グループ「NIN×2 内部」（`hasAccessToAllBuilds=true`）に所属。
+- IPA 実測：`CFBundleVersion=106` / `1.0.0` / `jp.signlink.nin2`。`public/js/net/lag.js`・`public/js/game.js`・`public/js/online.js`・`public/assets/img/lord-{sleep,stir,wake,laugh}.webp` の MD5 がリポジトリと一致。
+- 公開URL（GitHub Pages）：`index.html`・`js/net/lag.js`・`js/online.js`・`js/game.js`・殿様webp の配信ハッシュがローカルと一致（build `e96f8d9`, Pages build=built）。
+
 ## v0.5.0 の検証結果
 
 | 種別 | コマンド | 結果 |
