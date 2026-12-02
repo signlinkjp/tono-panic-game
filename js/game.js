@@ -96,7 +96,7 @@
     if (document.hidden) { Audio.suspend(); G.pausedAt = now(); }
     else {
       Audio.resume();
-      if (G.pausedAt) { shiftClocks(now() - G.pausedAt); G.pausedAt = 0; }
+      if (G.pausedAt) { if(!G.network)shiftClocks(now() - G.pausedAt); G.pausedAt = 0; }
     }
   });
   window.addEventListener('pageshow', () => { Audio.resume(); });
@@ -113,6 +113,7 @@
   // ---------------------------------------------------------------- i18n
   function applyI18n() {
     document.documentElement.lang = S.lang;
+    $('[data-nin2-ja]').forEach(el=>{el.textContent=S.lang==='ja'?el.dataset.nin2Ja:el.dataset.nin2En;});
     $$('[data-i18n]').forEach((el) => { el.textContent = T(el.dataset.i18n); });
     const sel = $('#langSelect');
     if (!sel.options.length) I18N.langs.forEach((l) => { const o = document.createElement('option'); o.value = l.code; o.textContent = l.label; sel.appendChild(o); });
@@ -158,6 +159,7 @@
   window.TONO = {
     G, DATA, S, UI,
     startMatch, endMatch, showResult, startSelected, selectStage, setPlayers, setSeconds,
+    startRemote, applyRemote, netSnapshot, abortNet, netHold, netTap:(p,a)=>onAimTap(a,p),
     press, release, tapAim: (i) => onAimTap(i),
     sleepGap, stirMs, forceStir, forceAlert, backToAway, wardenBox, setP, render,
     setLang: (code) => { S.lang = code; saveSettings(); applyI18n(); }
@@ -188,6 +190,7 @@
 
   // ---------------------------------------------------------------- title
   function paintTitle() {
+    if(UI.stageId==='night-castle'&&!window.NIN2Access?.canStage(UI.stageId)){UI.stageId=DATA.defaultStage;saveUI();}
     const st = stageById(UI.stageId);
     $$('.stage-card').forEach((c) => {
       const on = c.dataset.stage === st.id;
@@ -231,6 +234,7 @@
   }
 
   function selectStage(id) {
+    if(id==='night-castle'&&!window.NIN2Access?.canStage(id)){openModal('proModal');return;}
     UI.stageId = id; saveUI(); paintTitle();
     if (audioReady) Audio.sfx.ui();
   }
@@ -323,7 +327,7 @@
     pts.className = 'slot__pts';
     pts.textContent = o.label;
     el.append(img, pts);
-    el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); onAimTap(idx); });
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if(G.network)window.NIN2Net?.input(G.network.idx,'tap',idx);else onAimTap(idx); });
     aimsEl.appendChild(el);
     const spot = Object.assign({}, o, { idx, el, img, pts, state: 'ready' });
     G.aims.push(spot);
@@ -349,7 +353,7 @@
   // ---------------------------------------------------------------- layout
   function layoutControls() {
     const c = $('#controls');
-    if (G.single) {
+    if (G.single || G.network) {
       c.dataset.mode = 'solo';
       c.classList.add('solo');
       c.style.gridTemplateColumns = '1fr';
@@ -362,7 +366,7 @@
       c.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
     }
     $$('.pbtn').forEach((b, i) => {
-      const on = i < G.mode;
+      const on = G.network ? i === G.network.idx : i < G.mode;
       b.style.display = on ? '' : 'none';
       if (on) b.style.setProperty('--c', DATA.players[i].hex);
     });
@@ -810,10 +814,10 @@
   // ---------------------------------------------------------------- aims
   function aimReadyFor(p) { return !p.dead && !p.hidden && canAct(p) && atAim(p) && !p.carrying; }
 
-  function onAimTap(idx) {
+  function onAimTap(idx, owner = null) {
     const aim = G.aims[idx];
     if (!G.running || G.phase !== 'play' || !aim || aim.state !== 'ready') return;
-    const cands = G.players.filter((p) => aimReadyFor(p));
+    const cands = G.players.filter((p) => (owner===null||p.idx===owner)&&aimReadyFor(p));
     let target = null;
     if (cands.length) {
       target = cands.reduce((a, b) => (Math.abs((pointAt(a.route, a.p).x) - aim.x) <= Math.abs((pointAt(b.route, b.p).x) - aim.x) ? a : b));
@@ -865,6 +869,34 @@
     updateHud();
   }
 
+  // Host simulates the existing engine; guest renders validated host snapshots.
+  function netHold(i,held){const p=G.players[i];if(!p||p.held===held)return;if(held)press(i);else release(i);}
+  function netSnapshot(){
+    return {phase:G.phase,time:G.timeLeft,alert:G.alert,warden:G.warden.state,ring:G.warden.state==='stir'?clamp((G.warden.until-now())/Math.max(1,G.warden.dur),0,1):1,
+      players:G.players.map(p=>({p:p.p,held:p.held,carrying:p.carrying,score:p.score,caught:p.caught,dead:p.dead,hidden:p.hidden,pose:p.pose,poseMs:Math.max(0,p.poseUntil-now()),items:p.items.slice(-10)})),
+      aims:G.aims.map(a=>a.state)};
+  }
+  function startRemote(id,count,seconds,network){
+    const st=DATA.stages.find(x=>x.id===id);
+    if(!st||!st.seconds.includes(seconds)||!window.NIN2Access?.canMode(network.mode,id,count))return false;
+    G.network=network;initAudio();closeModals();showScreen('gameScreen');buildMatch(id,count,seconds);
+    G.running=true;G.phase='countdown';G.timeLeft=seconds;G.now=now();Audio.setStage(id);return true;
+  }
+  function applyRemote(s){
+    if(!G.network?.guest||!G.running||!s||!['countdown','play','over'].includes(s.phase)||!['away','stir','alert'].includes(s.warden)||!Number.isFinite(s.time)||s.time<0||s.time>G.seconds||!Number.isInteger(s.alert)||s.alert<0||s.alert>3||!Number.isFinite(s.ring)||s.ring<0||s.ring>1||!Array.isArray(s.players)||s.players.length!==G.mode||!Array.isArray(s.aims)||s.aims.length!==G.aims.length||s.aims.some(x=>!['ready','carried','gone'].includes(x)))return false;
+    const ids=new Set(G.aims.map(a=>a.id));
+    for(const p of s.players){if(!p||!Number.isFinite(p.p)||p.p<0||p.p>1||!Number.isSafeInteger(p.score)||p.score<0||p.score>1000000||!Number.isSafeInteger(p.caught)||p.caught<0||!['held','dead','hidden'].every(k=>typeof p[k]==='boolean')||p.carrying!==null&&!ids.has(p.carrying)||p.pose!==null&&!Object.hasOwn(POSES,p.pose)||!Number.isFinite(p.poseMs)||p.poseMs<0||p.poseMs>5000||!Array.isArray(p.items)||p.items.length>10||p.items.some(x=>!ids.has(x)))return false;}
+    G.now=now();G.timeLeft=s.time;G.phase=s.phase;G.alert=s.alert;
+    const prev=G.warden.state;G.warden.state=s.warden;
+    if(prev!==s.warden){paintWarden(true);if(s.warden!=='away'){cry(T(G.stage.warden.label[s.warden==='stir'?'stir':'alert']));if(audioReady)Audio.say(G.stage.warden.voice[s.warden==='stir'?'stir':'alert']);}}
+    badgeRing.style.setProperty('--p',String(s.ring));Audio.setTension(G.alert);
+    s.players.forEach((v,i)=>{const p=G.players[i];for(const k of ['p','held','carrying','score','caught','dead','hidden','pose','items'])p[k]=v[k];p.poseUntil=G.now+v.poseMs;p.route=p.carrying?p.returnRoute:p.outRoute;G.routes[i]=p.route;const btn=$('.pbtn')[i];btn.classList.toggle('held',p.held);btn.classList.toggle('dead',p.dead);btn.classList.toggle('at-shelf',atAim(p)&&!p.carrying);btn.querySelector('.pbtn__state').textContent=p.hidden?T('hiddenNow'):atAim(p)&&!p.carrying?T('grab'):'';});
+    s.aims.forEach((v,i)=>{if(G.aims[i].state!==v){G.aims[i].state=v;paintAim(G.aims[i]);}});
+    const guide=G.phase==='play'&&G.warden.state==='away'&&aimReadyFor(G.players[G.network.idx]);grabGuideEl.classList.toggle('on',guide);grabGuideEl.firstElementChild.textContent=guideText();
+    refreshSprites(false);updateHud();if(s.phase==='over')endMatch();return true;
+  }
+  function abortNet(){G.running=false;G.phase='idle';G.resultShown=true;G.network=null;stopMokugyo();Audio.stopVoice();Audio.stopBGM();showScreen('titleScreen');paintTitle();}
+
   // ---------------------------------------------------------------- input
   function canAct(p) { return p && !p.dead && now() >= p.stunnedUntil; }
 
@@ -901,9 +933,9 @@
         e.preventDefault();
         if (!audioReady) initAudio();
         try { btn.setPointerCapture && btn.setPointerCapture(e.pointerId); } catch (_) {}
-        press(idx);
+        if(G.network)window.NIN2Net?.input(idx,'hold',true);else press(idx);
       };
-      const up = (e) => { e.preventDefault(); release(idx); };
+      const up = (e) => { e.preventDefault(); if(G.network)window.NIN2Net?.input(idx,'hold',false);else release(idx); };
       btn.addEventListener('pointerdown', down);
       btn.addEventListener('pointerup', up);
       btn.addEventListener('pointercancel', up);
@@ -913,10 +945,10 @@
     document.addEventListener('contextmenu', (e) => { if (e.target.closest('.pbtn')) e.preventDefault(); });
     document.addEventListener('gesturestart', (e) => e.preventDefault());
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Space' || e.key === ' ') { e.preventDefault(); if (!e.repeat) press(0); }
+      if (e.code === 'Space' || e.key === ' ') { e.preventDefault(); if(!e.repeat){if(G.network)window.NIN2Net?.input(G.network.idx,'hold',true);else press(0);} }
       if (e.key === 'Enter' && !G.running) { const t = $('#titleScreen'); if (t.classList.contains('active')) startSelected(); }
     });
-    window.addEventListener('keyup', (e) => { if (e.code === 'Space' || e.key === ' ') { e.preventDefault(); release(0); } });
+    window.addEventListener('keyup', (e) => { if (e.code === 'Space' || e.key === ' ') { e.preventDefault(); if(G.network)window.NIN2Net?.input(G.network.idx,'hold',false);else release(0); } });
   }
 
   // ---------------------------------------------------------------- match flow
@@ -924,7 +956,11 @@
     startMatch(UI.stageId, UI.players, stageSeconds(stageById(UI.stageId)));
   }
 
-  function startMatch(stageId, mode, seconds) {
+  function startMatch(stageId, mode, seconds, network=null) {
+    if(stageId==='night-castle'&&!window.NIN2Access?.canStage(stageId)){openModal('proModal');return false;}
+    if(network&&!window.NIN2Access?.canMode(network.mode,stageId,mode))return false;
+    if(!network)window.NIN2Net?.leave();
+    G.network=network;
     mode = clamp(mode || 1, 1, DATA.maxPlayers);
     const st = stageById(stageId);
     seconds = st.seconds.includes(seconds) ? seconds : st.defaultSeconds;
@@ -943,6 +979,7 @@
       st.warden.voice.stir, st.warden.voice.alert, st.warden.voice.clear, st.warden.voice.start]);
     countdown();
     requestAnimationFrame(loop);
+    return true;
   }
 
   let countdownTimers = [];
@@ -1040,10 +1077,10 @@
         c.classList.toggle('dead', p.dead);
       }
     });
-    if (G.single && G.players[0]) {
-      const big = $('#soloScore');
-      if (big.textContent !== String(G.players[0].score)) big.textContent = G.players[0].score;
-      $('#soloPanel').classList.toggle('dead', G.players[0].dead);
+    if ((G.single||G.network) && G.players[G.network?.idx??0]) {
+      const p=G.players[G.network?.idx??0],big=$('#soloScore');
+      if(big.textContent!==String(p.score))big.textContent=p.score;
+      $('#soloPanel').classList.toggle('dead',p.dead);
     }
     $('#timeValue').textContent = Math.max(0, Math.ceil(G.timeLeft));
     $('.hud-time').classList.toggle('warn', G.timeLeft <= 10);
@@ -1062,7 +1099,8 @@
     Audio.stopVoice();
     if (audioReady) Audio.sfx.result();
     if (!allDead) toast(T('timeUp'), 1200);
-    setTimeout(showResult, 900);
+    if(G.network&&!G.network.guest)window.NIN2Net?.end();
+    setTimeout(()=>{if(G.phase==='over')showResult();},900);
   }
 
   function showResult() {
@@ -1094,7 +1132,7 @@
     });
     const top = rows[0] ? rows[0].score : 0;
     const key = bestKey(st, G.seconds);
-    if (top > (best[key] || 0)) {
+    if (!G.network && top > (best[key] || 0)) {
       best[key] = top; saveBest();
       const n = document.createElement('p');
       n.className = 'best-line';
@@ -1140,8 +1178,8 @@
     $$('#playerSeg button').forEach((b) => b.addEventListener('click', () => { initAudio(); Audio.sfx.ui(); setPlayers(Number(b.dataset.p)); }));
     $$('#timeSeg button').forEach((b) => b.addEventListener('click', () => { initAudio(); Audio.sfx.ui(); setSeconds(Number(b.dataset.sec)); }));
     $('#btnStart').addEventListener('click', () => { initAudio(); startSelected(); });
-    $('#btnAgain').addEventListener('click', () => { startMatch(G.stageId, G.mode, G.seconds); });
-    $('#btnChangeMode').addEventListener('click', () => { showScreen('titleScreen'); paintTitle(); });
+    $('#btnAgain').addEventListener('click', () => { if(G.network){window.NIN2Net?.leave();G.network=null;showScreen('titleScreen');paintTitle();}else startMatch(G.stageId,G.mode,G.seconds); });
+    $('#btnChangeMode').addEventListener('click', () => { window.NIN2Net?.leave();G.network=null;showScreen('titleScreen');paintTitle(); });
     $('#btnHowto').addEventListener('click', () => { initAudio(); audioReady && Audio.sfx.ui(); openModal('howtoModal'); });
     $('#btnSettings').addEventListener('click', () => { initAudio(); openModal('settingsModal'); });
     $('#btnPro').addEventListener('click', () => openModal('proModal'));
@@ -1151,6 +1189,7 @@
     $$('#textSeg button').forEach((b) => b.addEventListener('click', () => { setSetting('text', b.dataset.size); }));
     $('#langSelect').addEventListener('change', (e) => { S.lang = e.target.value; saveSettings(); applyI18n(); });
     $('#btnQuit').addEventListener('click', () => {
+      window.NIN2Net?.leave();G.network=null;
       G.running = false; G.phase = 'idle'; G.resultShown = true;
       stopMokugyo();
       Audio.stopVoice(); Audio.stopBGM();
