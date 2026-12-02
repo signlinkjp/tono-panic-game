@@ -774,3 +774,35 @@ html[data-stage="night-castle"] .slot__pts { font-size: clamp(8px, calc(var(--st
 #routeGuides { display: none !important; }
 
 .net-card{display:flex;flex-direction:column;gap:.4rem;max-height:90dvh;overflow-y:auto}.net-card input{min-width:0;width:100%;font:inherit;font-size:.65rem;padding:.3rem;border:1px solid #a58e68;border-radius:8px}.net-card button{min-height:44px}.net-card button[hidden]{display:none}.net-card button:disabled{opacity:.5}#netQr{text-align:center}#netQr svg{max-width:100%;height:auto}#netStatus{font-size:.65rem;overflow-wrap:anywhere}.net-card p{margin:.1rem 0;font-size:.65rem}
+
+/* ---------------------------------------------------------------- v0.5.0
+   Online match sheet + PRO purchase. Same paper / navy ink / vermilion /
+   gold language as the rest of the title; only new pieces are styled here. */
+.stage-card.locked { opacity: .74; }
+.stage-card__lock { font-weight: 700; }
+.stage-card__lock.owned { color: #2f7d4f; }
+html.pro-owned .lock { display: none; }
+
+.net-card { gap: .42rem; }
+.net-tag { display: flex; align-items: center; gap: .4rem; color: #5b4b36; }
+.net-tag b { flex: none; font-size: .56rem; letter-spacing: .06em; padding: .1rem .34rem; border-radius: 999px; background: #e9dcc0; color: #4a3a24; }
+.net-tag--pro { margin-top: .2rem; }
+.net-tag--pro b { background: #202d3a; color: #f8bd42; }
+.net-room { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.net-label { font-size: .62rem; color: #4a3a24; }
+.seg--net { display: flex; gap: .3rem; }
+.seg--net button { min-height: 38px; min-width: 46px; }
+.net-card .net-pro { display: flex; align-items: center; justify-content: center; gap: .45rem; }
+.net-card .lock { font-style: normal; font-size: .56rem; color: #b13a2c; }
+.net-card #netInvite { color: #6b5a42; }
+.net-card #netCode { letter-spacing: .18em; text-transform: lowercase; }
+#netStatus { min-height: 1.1em; color: #4a3a24; }
+
+.pro-price { display: flex; align-items: baseline; justify-content: center; gap: .45rem; margin: .35rem 0 .1rem; }
+.pro-price b { font-size: 1.35rem; color: #202d3a; }
+.pro-price small { color: #7a6a52; font-size: .6rem; }
+.pro-owned { color: #2f7d4f; font-weight: 700; font-size: .68rem; text-align: center; }
+.pro-web { color: #7a6a52; font-size: .62rem; text-align: center; }
+.pro-status { min-height: 1.1em; color: #b13a2c; font-size: .62rem; text-align: center; }
+#proBuy[hidden], #proRestore[hidden], #proOwned[hidden], #proWeb[hidden] { display: none; }
+.net-card [hidden] { display: none !important; }

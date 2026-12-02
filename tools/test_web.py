@@ -118,11 +118,113 @@ def overlap(a, b, tol=0.6):
     return min(a['r'], b['r']) - max(a['l'], b['l']) > tol and min(a['b'], b['b']) - max(a['t'], b['t']) > tol
 
 
+PRO_STUB = """window.__pro={owned:false};
+window.Capacitor={isNativePlatform:()=>true,Plugins:{NIN2Pro:{
+ getProducts:async()=>({products:[{id:'jp.signlink.nin2.pro',displayPrice:'¥300',price:300,currencyCode:'JPY'}]}),
+ entitlement:async()=>({purchased:window.__pro.owned,source:window.__pro.owned?'appstore':'none'}),
+ purchase:async()=>{window.__pro.owned=true;return {purchased:true,source:'appstore'};},
+ restore:async()=>({purchased:window.__pro.owned})}}};"""
+
+
+def open_app(browser, pro=None):
+    ctx = browser.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2,
+                              is_mobile=True, has_touch=True, locale='ja-JP')
+    if pro is not None:
+        ctx.add_init_script(PRO_STUB)
+        if pro:
+            ctx.add_init_script('window.__pro.owned=true;')
+    page = ctx.new_page()
+    page.goto(f'http://127.0.0.1:{PORT}/index.html', wait_until='load')
+    page.click('#btnSkipOpening')
+    page.wait_for_timeout(900)
+    return ctx, page
+
+
+def free_boundary_checks(browser):
+    """No StoreKit: the web build locks night/quick/room and explains where to buy."""
+    ctx, page = open_app(browser, pro=None)
+    lock = page.locator('#nightLock').inner_text()
+    assert 'PRO' in lock, f'web night stage is not marked PRO: {lock}'
+    assert page.locator('.stage-card[data-stage="night-castle"]').get_attribute('class').find('locked') >= 0
+
+    page.click('.stage-card[data-stage="night-castle"]')
+    page.wait_for_timeout(250)
+    assert page.locator('#proModal.show').count() == 1, 'locked night stage did not open the PRO sheet'
+    assert page.locator('#proWeb').is_visible(), 'web purchase note missing'
+    assert not page.locator('#proBuy').is_visible(), 'web build must not offer a purchase button'
+    assert not page.locator('#proRestore').is_visible(), 'web build must not offer restore'
+    assert page.evaluate('()=>TONO.UI.stageId') == 'morning-dojo', 'a locked stage was selected anyway'
+    page.click('#proModal .modal-close')
+    page.wait_for_timeout(150)
+
+    page.click('#btnOnline')
+    page.wait_for_timeout(250)
+    page.click('#netQuick')
+    page.wait_for_timeout(250)
+    assert page.locator('#proModal.show').count() == 1, 'quick match was not gated on the web'
+    assert page.locator('#onlineModal.show').count() == 1, 'online sheet should stay behind the PRO sheet'
+    page.click('#proModal .modal-close')
+    page.wait_for_timeout(150)
+    page.click('#btnOnline')
+    page.wait_for_timeout(150)
+    page.click('#netCancel')
+    page.wait_for_timeout(150)
+
+    page.click('#btnOnline')
+    page.click('#netQrCreate')
+    page.wait_for_timeout(1200)
+    link = page.locator('#netInvite').input_value()
+    assert 'nin2qr=' in link, f'QR invite link missing: {link}'
+    assert page.locator('#netQr svg').count() == 1, 'QR image was not drawn'
+    page.click('#netCancel')
+    page.wait_for_timeout(200)
+
+    page.click('.stage-card[data-stage="morning-dojo"]')
+    page.click('#btnStart')
+    page.wait_for_function('()=>TONO.G.phase==="play"', timeout=8000)
+    assert page.evaluate('()=>TONO.G.stageId') == 'morning-dojo'
+    page.click('#btnQuit')
+    ctx.close()
+    print('FREE boundary: night/quick/room locked, QR available, WEB purchase note shown')
+
+
+def purchase_unlock_check(browser):
+    """A native purchase turns the lock into PRO at once and unlocks night."""
+    ctx, page = open_app(browser, pro=False)
+    assert 'PRO ✓' not in page.locator('#nightLock').inner_text()
+    page.click('.stage-card[data-stage="night-castle"]')
+    page.wait_for_timeout(250)
+    assert page.locator('#proModal.show').count() == 1
+    assert page.locator('#proBuy').is_visible(), 'native PRO sheet has no purchase button'
+    assert page.locator('#proRestore').is_visible(), 'native PRO sheet has no restore button'
+    assert not page.locator('#proWeb').is_visible(), 'native PRO sheet shows the web-only note'
+    assert page.locator('#proPrice').inner_text() == '¥300', 'price did not come from StoreKit'
+    page.click('#proBuy')
+    page.wait_for_function('()=>document.querySelector("#nightLock").textContent.includes("PRO ✓")', timeout=8000)
+    assert page.locator('#proOwned').is_visible(), 'owned line missing after purchase'
+    assert not page.locator('#proBuy').is_visible(), 'buy button still shown after purchase'
+    page.click('#proModal .modal-close')
+    page.wait_for_timeout(150)
+    page.click('.stage-card[data-stage="night-castle"]')
+    page.wait_for_timeout(200)
+    assert page.evaluate('()=>TONO.UI.stageId') == 'night-castle', 'night stayed locked after purchase'
+    page.click('#btnStart')
+    page.wait_for_function('()=>TONO.G.phase==="play"', timeout=8000)
+    assert page.evaluate('()=>TONO.G.stageId') == 'night-castle'
+    page.click('#btnQuit')
+    ctx.close()
+    print('PRO unlock: ¥300 purchase -> night unlocked and playable')
+
+
 def run(pw):
     errors, logs = [], []
     browser = pw.chromium.launch(args=['--no-sandbox'])
+    free_boundary_checks(browser)
+    purchase_unlock_check(browser)
     ctx = browser.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2,
                               is_mobile=True, has_touch=True, locale='ja-JP')
+    ctx.add_init_script(PRO_STUB)
+    ctx.add_init_script('window.__pro.owned=true;')
     page = ctx.new_page()
     page.on('pageerror', lambda e: errors.append('pageerror: ' + str(e)))
     page.on('console', lambda m: logs.append(f'{m.type}: {m.text}') if m.type in ('error', 'warning') else None)

@@ -83,7 +83,7 @@
             <b data-i18n="stageNight"></b>
             <small data-i18n="stageNightSub"></small>
           </span>
-          <span class="stage-card__diff"><span data-i18n="diffAdvanced"></span> · 🔒 PRO</span>
+          <span class="stage-card__diff"><span data-i18n="diffAdvanced"></span> · <span class="stage-card__lock" id="nightLock">🔒 PRO</span></span>
         </button>
       </div>
 
@@ -106,7 +106,7 @@
       </div>
 
       <button class="primary-btn start-btn" id="btnStart" data-i18n="start"></button>
-      <button class="primary-btn" id="btnOnline" data-nin2-ja="通信対戦" data-nin2-en="Online match">通信対戦</button>
+      <button class="primary-btn" id="btnOnline" data-i18n="onlineTitle">通信対戦</button>
     </div>
 
     <div class="sectionHead">
@@ -240,30 +240,47 @@
     </div>
   </div>
 
-<div class="modal" id="onlineModal"><div class="modal__card net-card"><h2 data-nin2-ja="通信対戦" data-nin2-en="Online match">通信対戦</h2>
-<p data-nin2-ja="無料：初級・中級のQR対戦（2人）" data-nin2-en="Free: 2-player QR match, beginner/intermediate">無料：初級・中級のQR対戦（2人）</p>
-<button class="primary-btn" id="netQrCreate" data-nin2-ja="QR招待を作る" data-nin2-en="Create QR invite" >QR招待を作る</button>
-<button class="primary-btn" id="netJoinInvite" data-nin2-ja="QR対戦に参加" data-nin2-en="Join QR match" hidden>QR対戦に参加</button>
-<button class="ghost-btn" id="netQuick" data-nin2-ja="クイック対戦 🔒 PRO" data-nin2-en="Quick match · PRO" >クイック対戦 🔒 PRO</button>
-<button class="ghost-btn" id="netRoomCreate" data-nin2-ja="ルーム作成 🔒 PRO" data-nin2-en="Create room · PRO" >ルーム作成 🔒 PRO</button>
-<input id="netCode" autocomplete="off" autocapitalize="off" maxlength="24" placeholder="Room code" aria-label="Room code">
-<button class="ghost-btn" id="netRoomJoin" data-nin2-ja="ルーム参加 🔒 PRO" data-nin2-en="Join room · PRO" >ルーム参加 🔒 PRO</button>
-<div id="netQr"></div><input id="netInvite" readonly aria-label="Invite link">
-<button class="ghost-btn" id="netCopy" data-nin2-ja="リンクをコピー" data-nin2-en="Copy link" >リンクをコピー</button><p id="netStatus" role="status"></p>
-<button class="primary-btn" id="netStart" data-nin2-ja="対戦開始" data-nin2-en="Start match" disabled>対戦開始</button><button class="ghost-btn" id="netCancel" data-nin2-ja="キャンセル" data-nin2-en="Cancel" >キャンセル</button>
-</div></div>
+  <div class="modal" id="onlineModal">
+    <div class="modal__card net-card">
+      <h2 data-i18n="onlineTitle"></h2>
+      <p class="net-tag"><b>FREE</b><span data-i18n="onlineFreeNote"></span></p>
+      <button class="primary-btn" id="netQrCreate" data-i18n="onlineQr"></button>
+      <button class="ghost-btn" id="netJoinInvite" data-i18n="onlineQrJoin" hidden></button>
+      <p class="net-tag net-tag--pro"><b>PRO</b><span data-i18n="onlineProNote"></span></p>
+      <button class="ghost-btn net-pro" id="netQuick"><span data-i18n="onlineQuick"></span><i class="lock" data-i18n="proLock"></i></button>
+      <div class="net-room">
+        <span class="net-label" data-i18n="onlinePlayers"></span>
+        <div class="seg seg--net" id="netCount">
+          <button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button>
+        </div>
+      </div>
+      <button class="ghost-btn net-pro" id="netRoomCreate"><span data-i18n="onlineRoomCreate"></span><i class="lock" data-i18n="proLock"></i></button>
+      <input id="netCode" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="6" data-i18n-placeholder="onlineCodeHint" aria-label="Room code">
+      <button class="ghost-btn net-pro" id="netRoomJoin"><span data-i18n="onlineRoomJoin"></span><i class="lock" data-i18n="proLock"></i></button>
+      <div id="netQr" hidden></div>
+      <input id="netInvite" readonly aria-label="Invite link" hidden>
+      <button class="ghost-btn" id="netCopy" data-i18n="onlineCopy" hidden></button>
+      <p id="netStatus" role="status"></p>
+      <button class="primary-btn" id="netStart" data-i18n="onlineStart" disabled hidden></button>
+      <button class="ghost-btn" id="netCancel" data-i18n="onlineCancel"></button>
+    </div>
+  </div>
   <div class="modal" id="proModal">
     <div class="modal__card">
       <h2><span data-i18n="proTitle"></span></h2>
-      <p class="pro-note" data-nin2-ja="上級・クイック・ルーム対戦はPRO専用。購入・復元・サーバー認証は未接続です。" data-nin2-en="Advanced, quick and room matches require PRO. Purchase/restore and server authorization are not connected yet.">上級・クイック・ルーム対戦はPRO専用。購入・復元・サーバー認証は未接続です。</p>
+      <p class="pro-note" data-i18n="proNote"></p>
       <ul class="pro-list">
-        <li><span data-i18n="f1"></span><b data-i18n="soon"></b></li>
-        <li><span data-i18n="f2"></span><b data-i18n="soon"></b></li>
-        <li><span data-i18n="f3"></span><b data-i18n="soon"></b></li>
-        <li><span data-i18n="f4"></span><b data-i18n="soon"></b></li>
-        <li><span data-i18n="f5"></span><b data-i18n="soon"></b></li>
-        <li><span data-i18n="f6"></span><b data-i18n="soon"></b></li>
+        <li><span data-i18n="f1"></span><b>✓</b></li>
+        <li><span data-i18n="f2"></span><b>✓</b></li>
+        <li><span data-i18n="f3"></span><b>✓</b></li>
+        <li><span data-i18n="f4"></span><b>✓</b></li>
       </ul>
+      <p class="pro-price"><b id="proPrice">¥300</b><small data-i18n="proOnce"></small></p>
+      <p class="pro-owned" id="proOwned" hidden data-i18n="proOwnedNote"></p>
+      <button class="primary-btn" id="proBuy" data-i18n="proBuy"></button>
+      <button class="ghost-btn" id="proRestore" data-i18n="proRestore"></button>
+      <p class="pro-web" id="proWeb" data-i18n="proWebOnly"></p>
+      <p class="pro-status" id="proStatus" role="status"></p>
       <div class="modal__foot"><button class="primary-btn modal-close" data-i18n="close"></button></div>
     </div>
   </div>
@@ -275,6 +292,7 @@
 <script src="js/data.js?v=0.5.0"></script>
 <script src="js/audio.js?v=0.5.0"></script>
 <script src="js/game.js?v=0.5.0"></script>
+<script type="module" src="js/pro.js?v=0.5.0"></script>
 <script type="module" src="js/online.js?v=0.5.0"></script>
 </body>
 </html>
