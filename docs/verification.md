@@ -31,6 +31,12 @@
 
 ホストは0.16秒ごとに検証済みスナップショットを配信。ゲストは入力（hold/tap）だけを送り、スナップショット間を補間。入力はシーケンス番号で重複・巻き戻しを拒否し、他人の idx は操作不可。
 
+## iOS ビルド（TestFlight）
+
+- GitHub Actions `ios-testflight.yml`（signing=manual, upload=yes）で **Build 105** をアップロードし、TestFlight で **VALID** を確認（2026-12-02）。
+- IPA の中身を実測：`Payload/App.app/App` に `NIN2Pro` / `NIN2BridgeViewController` / `jp.signlink.nin2.pro` のシンボル、`public/js/pro.js`・`online.js`・`net/*`、v0.5.0 の `index.html` を確認。`AppIcon60x60@2x.png` を CgBI 展開して新アイコン（黒余白なし）を目視確認。
+- 最初のビルド104はプラグインがブリッジ未登録だったため、`NIN2BridgeViewController` を追加して105で再ビルド。
+
 ## アイコン
 
 届いた `679C567F-…jpg`（1254×1254）から四隅の黒余白と金色の角丸枠が残らないよう、各辺84pxをトリミング（1086×1086）して 1024×1024・RGB非透過に整えた。
