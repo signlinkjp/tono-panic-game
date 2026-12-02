@@ -806,3 +806,15 @@ html.pro-owned .lock { display: none; }
 .pro-status { min-height: 1.1em; color: #b13a2c; font-size: .62rem; text-align: center; }
 #proBuy[hidden], #proRestore[hidden], #proOwned[hidden], #proWeb[hidden] { display: none; }
 .net-card [hidden] { display: none !important; }
+
+/* v0.5.1: QR lobby replaces the long menu; actions remain visible. */
+#onlineModal { position: fixed; inset: 0; padding: max(8px,env(safe-area-inset-top)) 10px max(8px,env(safe-area-inset-bottom)); }
+#onlineModal .net-card { max-height: 92vh; max-height: 92dvh; padding: .5rem; gap: .3rem; }
+.net-menu,.net-lobby { display:flex; flex-direction:column; gap:.35rem; min-width:0; }
+.net-menu select { width:100%; min-height:44px; font:inherit; font-size:.65rem; background:var(--paper); border:1px solid #a58e68; border-radius:8px; }
+.net-lobby-info,.net-roster { text-align:center; }
+.net-card .net-lobby-code { text-align:center; font-weight:900; font-size:1.1rem; letter-spacing:.14em; color:var(--navy); user-select:text; -webkit-user-select:text; }
+.net-actions { position:sticky; bottom:0; background:var(--paper); padding:.24rem 0 0; display:flex; flex-direction:column; gap:.25rem; z-index:2; }
+#netStart:not(:disabled) { background:#277b4b; color:#fff; }
+#netQr svg { width:min(196px,100%); height:auto; display:block; margin:auto; }
+#netQrCode { text-transform:uppercase; letter-spacing:.14em; }
