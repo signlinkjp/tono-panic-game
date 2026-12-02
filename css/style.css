@@ -769,3 +769,6 @@ html[data-stage="night-castle"] .alert-dots i:nth-child(4) { display: none; }
 html[data-stage="night-castle"] .slot { padding: 1px 2px; gap: 0; }
 html[data-stage="night-castle"] .slot__pts { font-size: clamp(8px, calc(var(--stage-h) * .017 * var(--text-scale)), 14px); padding: .05em .3em; }
 .slot--dango .slot__pts { display: none; }
+
+/* v0.4.4: only hide the guide; routes and movement are unchanged. */
+#routeGuides { display: none !important; }
