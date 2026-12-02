@@ -162,7 +162,7 @@
   window.TONO = {
     G, DATA, S, UI, t: T, initAudio,
     startMatch, endMatch, showResult, startSelected, selectStage, setPlayers, setSeconds, paintTitle,
-    startRemote, applyRemote, netSnapshot, abortNet, netHold, netTap:(p,a)=>onAimTap(a,p),
+    startRemote, applyRemote, netSnapshot, abortNet, netHold, netLocal, settleWakeGraces, netTap:(p,a)=>onAimTap(a,p),
     press, release, tapAim: (i) => onAimTap(i),
     sleepGap, stirMs, forceStir, forceAlert, backToAway, wardenBox, setP, render,
     setLang: (code) => { S.lang = code; saveSettings(); applyI18n(); }
@@ -296,7 +296,9 @@
       G.players.push({
         idx: i, def, el, img: nimg, carryEl: carry, carryImg: carry.querySelector('img'), badge,
         p: 0, held: false, carrying: null, score: 0, caught: 0, dead: false, items: [],
-        pose: null, poseUntil: 0, stunnedUntil: 0, hidden: false, route: null
+        pose: null, poseUntil: 0, stunnedUntil: 0, hidden: false, route: null,
+        /* network only: last hold seq the guest sent, host position, wake grace */
+        holdSeq: -1, hostP: undefined, wakeGraceUntil: 0, localStepAt: 0
       });
     }
     layoutControls();
@@ -754,11 +756,25 @@
       Audio.say(G.stage.warden.voice.alert);
     }
     let caughtAny = false, hidAny = false;
-    for (const p of G.players) {
-      if (p.dead) continue;
-      if (p.held && !p.hidden) { catchPlayer(p, 'wake'); caughtAny = true; }
-      else if (!p.hidden) { p.hidden = true; hidAny = true; }
-    }
+    /* A guest's "let go" arrives one round trip late. If he was still held at
+       the instant the eyes opened, keep the judgement open for a short, RTT-sized
+       grace so a release that was already on its way turns into a duck instead
+       of an unfair catch. Local and same-device play (no G.network, or the host's
+       own seat) is judged at once, exactly as before. */
+    const wakeAt = now();
+    const L = window.NIN2Lag || null;
+    G.players.forEach((p, i) => {
+      p.wakeGraceUntil = 0;
+      const remote = !!(G.network && i !== (G.network.idx ?? 0));
+      const grace = remote ? (L ? L.wakeGraceMs(window.NIN2Net?.rttMs?.(i)) : WAKE_FALLBACK_GRACE_MS) : 0;
+      const action = L
+        ? L.wakeAction({ dead: p.dead, hidden: p.hidden, held: p.held, remote, graceMs: grace })
+        : (p.dead || p.hidden ? 'ignore' : !p.held ? 'hide' : remote ? 'wait' : 'catch');
+      if (action === 'ignore') return;
+      if (action === 'hide') { p.hidden = true; hidAny = true; return; }
+      if (action === 'wait') { p.wakeGraceUntil = wakeAt + grace; return; }
+      catchPlayer(p, 'wake'); caughtAny = true;
+    });
     if (!caughtAny && hidAny) toast(T('hiddenNow'), 750);
   }
 
@@ -885,8 +901,70 @@
     updateHud();
   }
 
-  // Host simulates the existing engine; guest renders validated host snapshots.
-  function netHold(i,held){const p=G.players[i];if(!p||p.held===held)return;if(held)press(i);else release(i);}
+  // Host simulates the existing engine; a guest predicts its own ninja and is
+  // corrected against validated host snapshots.
+  const WAKE_FALLBACK_GRACE_MS = 300;
+
+  function netHold(i, held) {
+    const p = G.players[i];
+    if (!p || p.held === held) return;
+    if (held) press(i); else release(i);
+    /* The release arrived inside the wake grace: the guest had already let go
+       (or was letting go) when the eyes opened, so he ducks instead of being
+       caught. A release after an actual catch does nothing here. */
+    if (!held && p.wakeGraceUntil) {
+      p.wakeGraceUntil = 0;
+      if (!p.dead) { p.hidden = true; p.pose = null; p.poseUntil = 0; if (audioReady) Audio.sfx.whoosh(); }
+    }
+  }
+
+  /** Deferred wake judgements: a release makes him duck, staying held gets him caught. */
+  function settleWakeGraces() {
+    if (!G.players.some((p) => p.wakeGraceUntil)) return;
+    const t = now();
+    const L = window.NIN2Lag || null;
+    G.players.forEach((p) => {
+      if (!p.wakeGraceUntil) return;
+      const action = L
+        ? L.settleWakeGrace({ dead: p.dead, hidden: p.hidden, held: p.held, expired: t >= p.wakeGraceUntil })
+        : (p.dead || p.hidden || !p.held ? 'safe' : t >= p.wakeGraceUntil ? 'catch' : 'wait');
+      if (action === 'wait') return;
+      p.wakeGraceUntil = 0;
+      if (action === 'catch') { catchPlayer(p, 'wake'); return; }
+      if (!p.dead && !p.hidden) { p.hidden = true; p.pose = null; p.poseUntil = 0; }
+    });
+  }
+
+  /* Guest only: react to the player's own finger before the host answers. The
+     same input is sent by js/online.js at that moment; `seq` is that message's
+     number, so an older snapshot cannot undo a newer press or release. */
+  function netLocal(idx, action, value, seq) {
+    if (!G.running || !G.network?.guest || idx !== G.network.idx) return;
+    const p = G.players[idx];
+    if (!p || p.dead || now() < p.stunnedUntil) return;
+    if (action === 'hold') {
+      const want = !!value;
+      if (Number.isSafeInteger(seq)) p.holdSeq = Math.max(p.holdSeq, seq);
+      if (p.held === want) return;
+      p.held = want;
+      const btn = $$('.pbtn')[idx];
+      if (btn) btn.classList.toggle('held', want);
+      if (want) {
+        if (G.phase === 'play' && G.warden.state !== 'alert') { p.hidden = false; vibrate(8); }
+      } else {
+        p.localStepAt = 0;
+        if (G.warden.state === 'stir' || G.warden.state === 'alert') {
+          p.hidden = true;
+          if (audioReady) Audio.sfx.whoosh();
+        } else if (!p.hidden) {
+          p.pose = 'brake'; p.poseUntil = now() + 150;
+        }
+      }
+    } else if (action === 'tap') {
+      if (audioReady) Audio.sfx.ui();
+    }
+  }
+
   function netSnapshot(){
     return {phase:G.phase,time:G.timeLeft,alert:G.alert,warden:G.warden.state,ring:G.warden.state==='stir'?clamp((G.warden.until-now())/Math.max(1,G.warden.dur),0,1):1,
       players:G.players.map(p=>({p:p.p,held:p.held,carrying:p.carrying,score:p.score,caught:p.caught,dead:p.dead,hidden:p.hidden,pose:p.pose,poseMs:Math.max(0,p.poseUntil-now()),items:p.items.slice(-10)})),
@@ -899,7 +977,7 @@
     G.running=true;G.phase='countdown';G.timeLeft=seconds;G.now=now();G.lastFrame=G.now;G.resultShown=false;G.pausedAt=0;
     Audio.setStage(id);toast(T('getReady'),700);refreshSprites(true);updateHud();requestAnimationFrame(loop);return true;
   }
-  function applyRemote(s){
+  function applyRemote(s, meta = {}) {
     if(!G.network?.guest||!G.running||!s||!['countdown','play','over'].includes(s.phase)||!['away','stir','alert'].includes(s.warden)||!Number.isFinite(s.time)||s.time<0||s.time>G.seconds||!Number.isInteger(s.alert)||s.alert<0||s.alert>3||!Number.isFinite(s.ring)||s.ring<0||s.ring>1||!Array.isArray(s.players)||s.players.length!==G.mode||!Array.isArray(s.aims)||s.aims.length!==G.aims.length||s.aims.some(x=>!['ready','carried','gone'].includes(x)))return false;
     const ids=new Set(G.aims.map(a=>a.id));
     for(const p of s.players){if(!p||!Number.isFinite(p.p)||p.p<0||p.p>1||!Number.isSafeInteger(p.score)||p.score<0||p.score>1000000||!Number.isSafeInteger(p.caught)||p.caught<0||!['held','dead','hidden'].every(k=>typeof p[k]==='boolean')||p.carrying!==null&&!ids.has(p.carrying)||p.pose!==null&&!Object.hasOwn(POSES,p.pose)||!Number.isFinite(p.poseMs)||p.poseMs<0||p.poseMs>5000||!Array.isArray(p.items)||p.items.length>10||p.items.some(x=>!ids.has(x)))return false;}
@@ -909,7 +987,20 @@
     const prev=G.warden.state;G.warden.state=s.warden;
     if(prev!==s.warden){paintWarden(true);if(s.warden!=='away'){cry(T(G.stage.warden.label[s.warden==='stir'?'stir':'alert']));if(audioReady)Audio.say(G.stage.warden.voice[s.warden==='stir'?'stir':'alert']);}}
     badgeRing.style.setProperty('--p',String(s.ring));Audio.setTension(G.alert);
-    s.players.forEach((v,i)=>{const p=G.players[i];for(const k of ['p','held','carrying','score','caught','dead','hidden','pose','items'])p[k]=v[k];p.targetP=v.p;p.poseUntil=G.now+v.poseMs;p.route=p.carrying?p.returnRoute:p.outRoute;G.routes[i]=p.route;const btn=$$('.pbtn')[i];if(!btn)return;btn.classList.toggle('held',p.held);btn.classList.toggle('dead',p.dead);btn.classList.toggle('at-shelf',atAim(p)&&!p.carrying);btn.querySelector('.pbtn__state').textContent=p.hidden?T('hiddenNow'):atAim(p)&&!p.carrying?T('grab'):'';});
+    /* Our own ninja keeps the local guess (movement, sneak pose, hidden) until the
+       host acknowledges that input; the host's answer wins as soon as it does. */
+    const ack=Number.isSafeInteger(meta.ack)?meta.ack:-1;
+    const L=window.NIN2Lag||null;
+    s.players.forEach((v,i)=>{
+      const p=G.players[i];const own=i===G.network.idx;const confirmed=!own||(L?L.holdConfirmed(ack,p.holdSeq):ack>=p.holdSeq);
+      for(const k of ['carrying','score','caught','dead','items'])p[k]=v[k];
+      if(!own||confirmed||v.dead||v.pose==='panic'){
+        p.held=v.held;p.hidden=v.hidden;p.pose=v.pose;p.poseUntil=G.now+v.poseMs;
+      }
+      if(own){p.hostP=v.p;if(!p.held||Math.abs(v.p-p.p)>0.25)p.p=L?L.reconcileP(v.p,p.p):v.p;}
+      else{if(!Number.isFinite(p.p))p.p=v.p;p.targetP=v.p;}
+      p.route=p.carrying?p.returnRoute:p.outRoute;G.routes[i]=p.route;const btn=$$('.pbtn')[i];if(!btn)return;btn.classList.toggle('held',p.held);btn.classList.toggle('dead',p.dead);btn.classList.toggle('at-shelf',atAim(p)&&!p.carrying);btn.querySelector('.pbtn__state').textContent=p.hidden?T('hiddenNow'):atAim(p)&&!p.carrying?T('grab'):'';
+    });
     s.aims.forEach((v,i)=>{if(G.aims[i].state!==v){G.aims[i].state=v;paintAim(G.aims[i]);}});
     const guide=G.phase==='play'&&G.warden.state==='away'&&aimReadyFor(G.players[G.network.idx]);grabGuideEl.classList.toggle('on',guide);grabGuideEl.firstElementChild.textContent=guideText();
     refreshSprites(false);updateHud();if(s.phase==='over')endMatch();return true;
@@ -937,6 +1028,7 @@
     p.held = false;
     const btn = $$('.pbtn')[idx]; if (btn) btn.classList.remove('held');
     if (!G.running || p.dead) return;
+    if (now() < p.stunnedUntil) return;   // just caught: keep the panic pose
     // letting go while he is stirring = duck into the shadows
     if (G.warden.state === 'stir' && !p.hidden) {
       p.hidden = true;
@@ -1030,13 +1122,29 @@
     const dt = Math.min(0.1, (ts - G.lastFrame) / 1000 || 0);
     G.lastFrame = ts;
 
-    /* Guest: the host owns the simulation and the clock. We only glide each
-       ninja towards the newest snapshot so 6 Hz updates look like 60 fps. */
+    /* Guest: the host owns the simulation and the clock. The player's own ninja
+       moves from the local input at once; the others glide towards the newest
+       snapshot so 6 Hz updates look like 60 fps. */
     if (G.network && G.network.guest) {
+      const own = G.players[G.network.idx];
+      const L = window.NIN2Lag || null;
       for (const p of G.players) {
-        if (typeof p.targetP !== 'number') continue;
+        if (p === own || typeof p.targetP !== 'number') continue;
         p.p += (p.targetP - p.p) * Math.min(1, dt * 12);
         if (Math.abs(p.targetP - p.p) < 0.001) p.p = p.targetP;
+      }
+      if (own) {
+        const hostP = Number.isFinite(own.hostP) ? own.hostP : own.p;
+        const moving = own.held && !own.dead && G.phase === 'play' && G.warden.state !== 'alert' && G.now >= own.stunnedUntil;
+        if (moving) {
+          own.p = L ? L.predictedStep({ p: own.p, dt, speed: DATA.moveSpeed, carrying: !!own.carrying }) : own.p;
+          if (Math.abs(hostP - own.p) > 0.25) own.p = hostP;
+          if (G.now - own.localStepAt > 320) { own.localStepAt = G.now; if (audioReady) Audio.sfx.step(); }
+        } else {
+          const gap = hostP - own.p;
+          if (Math.abs(gap) > 0.25) own.p = hostP;
+          else { own.p += gap * Math.min(1, dt * 8); if (Math.abs(gap) < 0.001) own.p = hostP; }
+        }
       }
       refreshSprites(false);
       updateHud();
@@ -1065,6 +1173,7 @@
       if (W.state === 'away' && W.nextAt && now() >= W.nextAt) startStir();
       else if (W.state === 'stir' && now() >= W.until) openEyes();
       else if (W.state === 'alert' && now() >= W.until) goBackToAway();
+      settleWakeGraces();
       if (W.state === 'stir') {
         const left = clamp((W.until - now()) / W.dur, 0, 1);
         badgeRing.style.setProperty('--p', left.toFixed(3));

@@ -4,6 +4,25 @@
 通信先: 本番 Supabase Realtime `siivncidktbuyqwsjeqd`（SHOOTOUT 4 と同一プロジェクト、トピックは `nin2-*`）
 **iPhone実機のSafari／TestFlight実機での確認は未実施**（下記「実機で見る項目」）。iOSのアーカイブと署名は GitHub Actions の TestFlight ワークフローで確認。
 
+## v0.5.1 の検証結果（2026-12-02・通信ラグ対策）
+
+| 種別 | コマンド | 結果 |
+|---|---|---|
+| ラグ計算の単体 | `node tests/lag.mjs` | **PASS** 猶予サイズ／猶予判定／ゲスト予測／補正／ack／RTT平滑 |
+| ポリシー単体 | `node tests/online-policy.mjs` | **PASS** 240通り＋ID/コード/名簿/入力/ペア検証 |
+| 12言語の文言 | `node tests/i18n-coverage.mjs` | **PASS** 12言語 × 49キー |
+| Web E2E | `python3 tools/test_web.py` | **ALL CHECKS PASSED**（v0.4.x回帰を含む） |
+| 通信E2E | `python3 tools/test_online.py` | **ALL ONLINE CHECKS PASSED** |
+
+- **ゲストの即時反応**：通信なしの1ページで `startRemote` のゲスト席を作り、スナップショットが一切来ない状態で `netLocal(hold:true)` → 0.12秒で位置が進むことを確認。古い `acks` のスナップショットでは新しい押下が巻き戻らないこと、`acks` が追いついたスナップショットではホスト値が勝つこと、0.25以上のズレは補正されることを確認。実QR対戦でも、ゲストの押下直後に `held=true`、60ms以内に自分の位置が動くことを確認。
+- **目を開けた瞬間の猶予**：ホストページでゲスト（idx=1）を押下状態にして `forceAlert()` → 即逮捕されず `wakeGraceUntil` が約260ms先。猶予内の `hold:false` で `caught=0`・`hidden=true`、猶予切れで `caught=1`。ホスト自身（idx=0）と同一端末4人プレイは即逮捕のまま。実QR対戦でも、ゲストが目を開けた直後に離して両者 `caught=0`、ホストは往復 **117ms → 猶予260ms** を実測。
+
+### 殿様4ポーズのヒゲ（v0.5.1）
+
+- アイコン `assets/img/icon-1024.png` の黒いカイゼル風口ヒゲ＋小さなアゴヒゲに合わせ、`lord-sleep` / `lord-stir` / `lord-wake` / `lord-laugh` を `images --edit` で編集。
+- 生成画はチェッカー背景付きの不透明RGBだったため、元画像の下顔（鼻下〜アゴ）だけを楕円マスクで合成し、元の α チャンネルはバイト単位で維持（4枚とも α 差分 0、サイズ・内容 bbox も不変）。
+- ゲーム内（夜のお城・寝ている／むくり／起きた／笑い）で実画面を確認し、口元・ポーズ・表情が崩れていないこと、透過が保たれていることを目視確認した。
+
 ## v0.5.0 の検証結果
 
 | 種別 | コマンド | 結果 |

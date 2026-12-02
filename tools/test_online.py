@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NIN×2 v0.5.0 — online integration checks against the real Realtime backend.
+"""NIN×2 v0.5.1 — online integration + lag fairness checks against the real Realtime backend.
 
 Run from the project root:
     LD_LIBRARY_PATH=/workspace/.runtime/libs python3 tools/test_online.py
@@ -13,6 +13,17 @@ Two or three real Chromium pages join the production Supabase Realtime project
   * Quick match (PRO): two clients pair through presence and start.
   * Room (PRO, 3 players): 6-character code, roster of 3, all players play.
   * Disconnect: a guest leaving mid-match brings the host back with a notice.
+
+For the v0.5.1 lag work it also checks, without needing two devices:
+
+  * a guest's own ninja moves from the local input before any snapshot, keeps a
+    newer press when an older snapshot arrives, and takes the host's position
+    when the two drift apart;
+  * the wake grace: a remote player still holding is not caught at once, a
+    release inside the window turns into a duck, a player still holding at the
+    end is caught, and local/same-device play keeps the instant catch.
+  In the real QR match it checks the guest's immediate reaction on a real page,
+  the host's round-trip measurement, and a release that lands inside the grace.
 
 Screenshots go to downloads/tono-v050-shots/.
 """
@@ -78,6 +89,118 @@ def away(page):
     page.evaluate('()=>{TONO.G.warden.nextAt=performance.now()+1e9;TONO.backToAway();}')
 
 
+def lag_prediction(browser):
+    """Guest-side prediction on one page, with no transport at all: if the ninja
+    moves, it can only be the local guess."""
+    page = new_page(browser)
+    assert page.evaluate("()=>!!window.NIN2Lag"), 'the lag helpers are not exposed'
+    started = page.evaluate("""()=>{
+      const ok = TONO.startRemote('morning-dojo', 2, 90, { mode: 'qr', guest: true, idx: 1 });
+      TONO.G.phase = 'play';
+      TONO.G.warden.state = 'away'; TONO.G.warden.nextAt = performance.now() + 1e9;
+      return ok;
+    }""")
+    assert started, 'startRemote refused a free QR guest seat'
+    assert page.evaluate('()=>TONO.G.players.length') == 2
+
+    page.evaluate('()=>TONO.netLocal(1, "hold", true, 1)')
+    assert page.evaluate('()=>TONO.G.players[1].held') is True, 'the guest press was not taken locally at once'
+    time.sleep(0.12)
+    moved = page.evaluate('()=>TONO.G.players[1].p')
+    assert moved > 0.03, f'the guest ninja did not move from the local input: {moved}'
+
+    page.evaluate('()=>TONO.netLocal(1, "hold", false, 2)')
+    assert page.evaluate('()=>TONO.G.players[1].held') is False
+    time.sleep(0.05)
+    p1 = page.evaluate('()=>TONO.G.players[1].p')
+    time.sleep(0.2)
+    p2 = page.evaluate('()=>TONO.G.players[1].p')
+    assert abs(p2 - p1) < 0.01, f'the guest kept walking after the release: {p1} -> {p2}'
+
+    # A snapshot from before the press must not undo it; the one that carries it must.
+    page.evaluate("""()=>{
+      TONO.netLocal(1, 'hold', true, 5);
+      const s = TONO.netSnapshot(); s.phase = 'play'; s.warden = 'away';
+      s.players[1].held = false; s.players[1].p = TONO.G.players[1].p;
+      TONO.applyRemote(s, { ack: 4 });
+    }""")
+    assert page.evaluate('()=>TONO.G.players[1].held') is True, 'an older snapshot undid the newer press'
+    page.evaluate("""()=>{
+      const s = TONO.netSnapshot(); s.phase = 'play'; s.warden = 'away';
+      s.players[1].held = false; s.players[1].p = TONO.G.players[1].p;
+      TONO.applyRemote(s, { ack: 5 });
+    }""")
+    assert page.evaluate('()=>TONO.G.players[1].held') is False, 'the host acknowledgement did not win'
+
+    # A big divergence from the host snaps back; a small one is left alone.
+    local_p = page.evaluate('()=>TONO.G.players[1].p')
+    page.evaluate("""(localP)=>{
+      const s = TONO.netSnapshot(); s.phase = 'play'; s.warden = 'away';
+      s.players[1].p = Math.min(1, localP + 0.6);
+      TONO.applyRemote(s, { ack: 99 });
+    }""", local_p)
+    time.sleep(0.12)
+    snapped = page.evaluate('()=>TONO.G.players[1].p')
+    assert abs(snapped - min(1, local_p + 0.6)) < 0.02, f'a large drift was not corrected: {snapped}'
+    assert not page.errors, page.errors
+    print('PASS guest prediction: instant local move, stale snapshot ignored, host drift corrected')
+
+
+def lag_grace(browser):
+    """Wake grace on the host page, and the untouched instant catch for local play."""
+    page = new_page(browser)
+    assert page.evaluate("""()=>{
+      const ok = TONO.startMatch('morning-dojo', 2, 90, { mode: 'qr', guest: false, idx: 0 });
+      TONO.G.phase = 'play';
+      TONO.G.warden.state = 'away'; TONO.G.warden.nextAt = performance.now() + 1e9;
+      return ok;
+    }"""), 'host match did not start'
+
+    # remote guest holds; eyes open -> deferred with a visible window
+    page.evaluate('()=>TONO.netHold(1, true)')
+    page.evaluate('()=>TONO.forceAlert()')
+    time.sleep(0.02)
+    grace = page.evaluate('()=>TONO.G.players[1].wakeGraceUntil - performance.now()')
+    assert page.evaluate('()=>TONO.G.warden.state') == 'alert'
+    assert page.evaluate('()=>TONO.G.players[1].caught') == 0, 'the guest was caught at once despite the grace'
+    assert 200 < grace <= 560, f'wake grace is not in the 250-300 ms band (plus RTT): {grace}'
+
+    page.evaluate('()=>TONO.netHold(1, false)')
+    time.sleep(0.3)
+    assert page.evaluate('()=>TONO.G.players[1].caught') == 0, 'a release inside the grace was still caught'
+    assert page.evaluate('()=>TONO.G.players[1].hidden') is True, 'the guest did not duck after the release'
+    assert page.evaluate('()=>TONO.G.players[1].wakeGraceUntil') == 0, 'the deferred judgement was not cleared'
+
+    # the host's own seat is judged at once, as before
+    page.evaluate('()=>{TONO.backToAway(); TONO.G.warden.nextAt = performance.now() + 1e9; TONO.netHold(0, true); TONO.forceAlert();}')
+    time.sleep(0.02)
+    assert page.evaluate('()=>TONO.G.players[0].caught') == 1, 'the host seat got a grace it must not have'
+    assert page.evaluate('()=>TONO.G.players[0].wakeGraceUntil') == 0
+
+    # still holding when the window runs out -> caught
+    page.evaluate('()=>{TONO.backToAway(); TONO.G.warden.nextAt = performance.now() + 1e9; TONO.netHold(1, true); TONO.forceAlert();}')
+    time.sleep(0.02)
+    assert page.evaluate('()=>TONO.G.players[1].caught') == 0
+    page.evaluate('()=>{TONO.G.players[1].wakeGraceUntil = performance.now() - 1;}')
+    time.sleep(0.12)
+    assert page.evaluate('()=>TONO.G.players[1].caught') == 1, 'a guest still holding at the end of the grace was not caught'
+
+    # same-device play keeps the old severity: held at the wake = caught at once
+    assert page.evaluate("""()=>{
+      const ok = TONO.startMatch('morning-dojo', 4, 90);
+      TONO.G.phase = 'play';
+      TONO.G.warden.state = 'away'; TONO.G.warden.nextAt = performance.now() + 1e9;
+      TONO.press(1); TONO.forceAlert();
+      return ok;
+    }"""), 'local match did not start'
+    time.sleep(0.02)
+    assert page.evaluate('()=>TONO.G.players[1].caught') == 1, 'local play lost its instant judgement'
+    assert page.evaluate('()=>TONO.G.players[1].wakeGraceUntil') == 0
+    assert not page.errors, page.errors
+    page.screenshot(path=str(SHOTS / '00-lag-grace.png'))
+    print('PASS wake grace: deferred remote catch, duck on release, catch on expiry, local unchanged')
+
+
 def qr_match(browser):
     host = new_page(browser)
     host.click('#btnOnline')
@@ -108,8 +231,37 @@ def qr_match(browser):
     assert host.evaluate('()=>TONO.G.players.length') == 2
     assert guest.evaluate('()=>TONO.G.network.idx') == 1
 
-    # host moves; the guest draws the host's ninja from snapshots
+    # the guest's own pad answers at once (local prediction), before a snapshot
     away(host)
+    guest.dispatch_event('.pbtn[data-p="1"]', 'pointerdown', {'pointerId': 21, 'pointerType': 'touch', 'bubbles': True})
+    assert guest.evaluate('()=>TONO.G.players[1].held') is True, 'the guest press did not take locally at once'
+    time.sleep(0.06)
+    early = guest.evaluate('()=>TONO.G.players[1].p')
+    assert early > 0.004, f'the guest ninja did not react locally within 60 ms: {early}'
+    guest.dispatch_event('.pbtn[data-p="1"]', 'pointerup', {'pointerId': 21, 'pointerType': 'touch', 'bubbles': True})
+    time.sleep(0.2)
+
+    # the host measures the round trip so the wake grace can follow the network
+    host.wait_for_function('()=>Number.isFinite(NIN2Net.rttMs(1))', timeout=9000)
+    rtt = host.evaluate('()=>NIN2Net.rttMs(1)')
+    assert 0 <= rtt < 5000, f'round-trip measurement looks wrong: {rtt}'
+    print(f'  round trip host→guest {rtt} ms → wake grace {host.evaluate("()=>NIN2Lag.wakeGraceMs(NIN2Net.rttMs(1))")} ms')
+
+    # a release that lands during the grace is a duck, not a catch
+    away(host)
+    guest.dispatch_event('.pbtn[data-p="1"]', 'pointerdown', {'pointerId': 22, 'pointerType': 'touch', 'bubbles': True})
+    time.sleep(0.3)
+    assert host.evaluate('()=>TONO.G.players[1].held') is True, 'the host never saw the guest holding'
+    host.evaluate('()=>TONO.forceAlert()')
+    pending = host.evaluate('()=>TONO.G.players[1].wakeGraceUntil - performance.now()')
+    assert pending > 150, f'the guest was not given a wake grace: {pending}'
+    guest.dispatch_event('.pbtn[data-p="1"]', 'pointerup', {'pointerId': 22, 'pointerType': 'touch', 'bubbles': True})
+    time.sleep(0.45)
+    hc = host.evaluate('()=>TONO.G.players[1].caught')
+    gc = guest.evaluate('()=>TONO.G.players[1].caught')
+    assert hc == 0 and gc == 0, f'a release inside the grace was caught: host={hc} guest={gc}'
+    away(host)
+    time.sleep(0.2)
     host.dispatch_event('.pbtn[data-p="0"]', 'pointerdown', {'pointerId': 11, 'pointerType': 'touch', 'bubbles': True})
     time.sleep(0.9)
     host.dispatch_event('.pbtn[data-p="0"]', 'pointerup', {'pointerId': 11, 'pointerType': 'touch', 'bubbles': True})
@@ -248,6 +400,8 @@ def main():
     time.sleep(0.4)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(args=['--no-sandbox'])
+        lag_prediction(browser)
+        lag_grace(browser)
         qr_match(browser)
         quick_match(browser)
         room_match(browser)

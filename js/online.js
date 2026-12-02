@@ -1,5 +1,11 @@
 /**
- * NIN×2 v0.5.0 — online match.
+ * NIN×2 v0.5.1 — online match.
+ *
+ * v0.5.1 adds the two lag fixes from notes/multiplayer-architecture-audit.md:
+ * the guest moves its own ninja from the local input at once (the host's
+ * snapshot only corrects a real drift), and the host gives a remote player a
+ * short RTT-sized grace after the eyes open so a release already on its way
+ * ends in a duck instead of an unfair catch (js/net/lag.js).
  *
  * The host runs the real game engine (the same one a local match uses) and
  * broadcasts a small, validated snapshot ~6 times a second. A guest never
@@ -17,6 +23,10 @@ import { RealtimeClient } from './net/realtime.js';
 import { renderQrSvg } from './net/qr.js';
 import { idOK, codeOK, newCode, rosterOK, inputOK, newId, pairFor } from './net/policy.js';
 import { CONFIG } from './net/config.js';
+import { wakeGraceMs, wakeAction, settleWakeGrace, predictedStep, reconcileP, holdConfirmed, smoothedRtt } from './net/lag.js';
+
+/* js/game.js is a classic script and cannot import; it reads this at run time. */
+window.NIN2Lag = Object.freeze({ wakeGraceMs, wakeAction, settleWakeGrace, predictedStep, reconcileP, holdConfirmed });
 
 const $ = (s) => document.querySelector(s);
 const game = () => window.TONO;
@@ -136,7 +146,8 @@ function open(role, mode, id, session, st, count, topic) {
     host: role === 'host' ? id : null,
     roster: role === 'host' ? [id] : [],
     started: Date.now(), lastSeen: Date.now(), last: {}, readyIds: {}, inputSeq: {},
-    stateSeq: 0, received: -1, playing: false, ready: false, finishing: 0
+    stateSeq: 0, received: -1, playing: false, ready: false, finishing: 0,
+    rtt: {}, pingAt: 0
   };
   s = state;
   seq = 0; held = false; lastSend = 0; lastPulse = 0;
@@ -207,7 +218,7 @@ function quick() {
     client, id, role: 'quick', mode: 'quick', session: 'quick', stage: st, count: 2, topic,
     host: null, roster: [], started: Date.now(), lastSeen: Date.now(), last: {}, readyIds: {},
     inputSeq: {}, stateSeq: 0, received: -1, playing: false, ready: false, finishing: 0,
-    seen: new Map(), lobbyTimer: null
+    rtt: {}, pingAt: 0, seen: new Map(), lobbyTimer: null
   };
   s = state;
   show('#onlineModal');
@@ -282,6 +293,13 @@ function receive(event, m) {
     }
     if (!s.roster.includes(m.from)) return;
     s.last[m.from] = t;
+    /* Round-trip probe answered by the guest: only the newest trips size the
+       wake grace, so a stale sample cannot stretch it. */
+    if (event === 'pong' && m.to === s.id && Number.isFinite(m.t)) {
+      const rtt = t - m.t;
+      if (rtt >= 0 && rtt < 5000) s.rtt[m.from] = smoothedRtt(s.rtt[m.from], rtt);
+      return;
+    }
     if (event === 'ready' && !s.playing) {
       s.readyIds[m.from] = true;
       s.ready = s.roster.length === s.count && s.roster.slice(1).every((x) => s.readyIds[x]);
@@ -324,6 +342,7 @@ function receive(event, m) {
     }
     if (m.from !== s.host) return;
     s.lastSeen = t;
+    if (event === 'ping' && Number.isFinite(m.t)) { send('pong', { to: m.from, t: m.t }); return; }
     if (event === 'snapshot' && s.ready && Number.isSafeInteger(m.n) && m.n > s.received &&
         rosterOK(m.roster, s.count) && m.roster[0] === s.host && m.roster.includes(s.id) &&
         m.roster.length === s.count && m.stage === s.stage && access()?.canMode(s.mode, m.stage, m.roster.length)) {
@@ -335,7 +354,7 @@ function receive(event, m) {
         s.playing = true;
         hide('#onlineModal');
       }
-      if (!game().applyRemote(m.state)) return;
+      if (!game().applyRemote(m.state, { ack: Number.isSafeInteger(m.acks?.[s.id]) ? m.acks[s.id] : -1 })) return;
       s.received = m.n;
       if (m.state.phase === 'over') reset(false);
     }
@@ -361,7 +380,8 @@ function publish(force = false) {
   const t = Date.now();
   if (!force && t - lastSend < 160) return;
   lastSend = t;
-  send('snapshot', { n: ++s.stateSeq, roster: s.roster, stage: s.stage, seconds: game().G.seconds, state: game().netSnapshot() });
+  send('snapshot', { n: ++s.stateSeq, roster: s.roster, stage: s.stage, seconds: game().G.seconds,
+    acks: Object.assign({}, s.inputSeq), state: game().netSnapshot() });
 }
 
 function tick() {
@@ -384,6 +404,7 @@ function tick() {
       if (delta > 1200) game().netHold(s.roster.indexOf(id), false);
       if (delta > 12000) { fail('netConnLost'); return; }
     }
+    if (t - s.pingAt >= 4000) { s.pingAt = t; send('ping', { t }); }
     publish();
   } else {
     if (t - s.lastSeen > 12000) { fail('netConnLost'); return; }
@@ -399,14 +420,23 @@ function input(idx, action, value) {
     else game().netTap(idx, value);
     publish();
   } else {
-    send('input', { seq: ++seq, action, value });
+    const n = ++seq;
+    send('input', { seq: n, action, value });
+    /* Move our own ninja now; the host's answer follows a round trip later. */
+    game().netLocal?.(idx, action, value, n);
   }
 }
 
 window.NIN2Net = Object.freeze({
   input,
   publish,
-  state: () => (s ? { role: s.role, mode: s.mode, count: s.count, roster: s.roster.slice(), ready: s.ready, playing: s.playing, seen: s.seen ? [...s.seen.keys()] : [] } : null),
+  state: () => (s ? { role: s.role, mode: s.mode, count: s.count, roster: s.roster.slice(), ready: s.ready, playing: s.playing, rtt: Object.assign({}, s.rtt || {}), seen: s.seen ? [...s.seen.keys()] : [] } : null),
+  rttMs: (idx) => {
+    if (!s || s.role !== 'host') return null;
+    const id = s.roster[idx];
+    const rtt = id && s.rtt ? s.rtt[id] : null;
+    return Number.isFinite(rtt) ? rtt : null;
+  },
   end: () => { if (s && s.role === 'host') { publish(true); s.finishing = Date.now() + 1800; } },
   leave: () => reset()
 });
