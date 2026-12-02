@@ -1,4 +1,4 @@
-/* TONO PANIC!! — game data (v0.4.0).
+/* NIN×NIN — game data (v0.4.0).
  * Everything a designer tunes lives here: the three stages, their warden, the route
  * geometry, the sleep/telegraph timings and the things worth stealing.
  *
@@ -8,9 +8,9 @@
  * what keeps the ninja from walking over him.
  */
 window.DATA = {
-  version: '0.4.0',
-  title: 'TONO PANIC!!',
-  subtitle: 'とのパニック',
+  version: '0.4.1',
+  title: 'NIN×NIN',
+  subtitle: 'ニンニン',
 
   // ---- match ----
   countdownSeconds: 3,
@@ -89,7 +89,7 @@ window.DATA = {
       // caught = back to the start, no elimination (beginner training)
       catchRule: 'reset',
       warden: {
-        kind: 'kunoichi', x: 0.5, bottom: 0.72, h: 0.30, aspect: 0.505,
+        kind: 'kunoichi', x: 0.5, bottom: 0.68, h: 0.36, aspect: 0.505,
         poses: { away: 'kunoichi-back', stir: 'kunoichi-glance', alert: 'kunoichi-point', happy: 'kunoichi-front' },
         badge: { away: '🙈', stir: '❗', alert: '👀💢' },
         label: { away: 'wAwayKuno', stir: 'wStir', alert: 'wAlert' },
@@ -118,7 +118,7 @@ window.DATA = {
       // caught = back to the start, no elimination — keep stealing dango
       catchRule: 'reset',
       warden: {
-        kind: 'monk', x: 0.5, bottom: 0.78, h: 0.26, aspect: 0.92,
+        kind: 'monk', x: 0.5, bottom: 0.72, h: 0.32, aspect: 0.92,
         poses: { away: 'monk-back', stir: 'monk-glare', alert: 'monk-point', happy: 'monk-laugh' },
         badge: { away: '🥁', stir: '❗', alert: '👀💢' },
         label: { away: 'wDrum', stir: 'wStir', alert: 'wAlert' },
@@ -147,7 +147,7 @@ window.DATA = {
       // two catches and you vanish in smoke
       catchRule: 'eliminate',
       warden: {
-        kind: 'lord', x: 0.5, bottom: 0.80, h: 0.23, aspect: 0.709,
+        kind: 'lord', x: 0.5, bottom: 0.72, h: 0.30, aspect: 0.709,
         poses: { away: 'lord-sleep', stir: 'lord-stir', alert: 'lord-wake', happy: 'lord-laugh' },
         badge: { away: '💤', stir: '❗', alert: '👀💢' },
         label: { away: 'wSleep', stir: 'wStirLord', alert: 'wAlertLord' },
