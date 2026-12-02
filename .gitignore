@@ -9,4 +9,3 @@ tmp/
 node_modules/
 www/
 npm-debug.log*
-.github/workflows/
