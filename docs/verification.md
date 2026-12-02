@@ -49,6 +49,7 @@
 | 昼: 60秒選択・🍡+1／バレても脱落せずスタートへ | ✅ |
 | 夜: 手裏剣400pt持ち帰り／2回で煙（`puff--smoke`）脱落 | ✅ |
 | 結果画面（ステージ名・得点・宝物・生存/脱落） | ✅ |
+| ステージ別ハイスコアの保存（クリア後にタイトルへ戻ると表示） | ✅ |
 | 2人・4人レイアウト（4人2×2・重なりなし）、横位置でも縦フレーム | ✅ |
 | 特大文字の4人対戦で横スクロールなし・経路の非重なり | ✅ |
 | 音声: `AudioContext=running`、くノ一/お坊さん/殿様のクリップがデコード（0.55〜1.20秒） | ✅ |
@@ -58,6 +59,7 @@
 `01-opening` `02-title-noon` `03-title-morning` `04-howto` `05-settings` `06-dojo-1p-aim` `06-dojo-4p-aim`
 `06-night-1p-aim` `06-night-4p-aim` `07-telegraph` `08-alert-caught` `09-alert-hidden` `10-dojo-clear`
 `11-temple-caught` `12-night-eliminated` `13-result` `14-landscape` `15-title-xxl` `16-temple-4p-xxl`
+`17-live-pages-noon-2p`（公開URL実機相当） `18-dojo-stir` `18-dojo-alert` `18-temple-stir` `18-temple-alert`
 
 ## 検証環境についての注記（サンドボックス側の制約）
 
