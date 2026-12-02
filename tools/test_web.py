@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chromium checks for NIN×NIN v0.4.1.
+"""Chromium checks for NIN×2 v0.4.2.
 
 Run from the project root:
     LD_LIBRARY_PATH=/workspace/.runtime/libs python3 tools/test_web.py
