@@ -436,6 +436,30 @@ def run(pw):
     page.click('#btnQuit')
     page.wait_for_timeout(200)
 
+    # v0.4.3: shared castle level, immediate high-loot frequency and fallback.
+    start(page, 'night-castle', 2)
+    extend(page)
+    assert page.evaluate('()=>TONO.G.alert') == 1
+    page.evaluate('()=>{TONO.setP(0,1);TONO.tapAim(3);}')
+    assert page.evaluate('()=>TONO.G.players[0].carrying') == 'vase'
+    assert page.evaluate('()=>TONO.G.alert') == 2
+    page.evaluate('()=>{TONO.setP(1,1);TONO.tapAim(9);}')
+    assert page.evaluate('()=>TONO.G.players[1].carrying') == 'dragon'
+    assert page.evaluate('()=>TONO.G.alert') == 3
+    assert page.evaluate('()=>TONO.G.warden.nextAt-performance.now()') <= 1200
+    assert page.evaluate('()=>Array.from({length:30},()=>TONO.stirMs()).every(v=>v>=240&&v<=360)')
+    assert page.evaluate('()=>Array.from({length:30},()=>TONO.sleepGap()).every(v=>v>=650&&v<=2600)')
+    page.evaluate('()=>{TONO.G.players[1].p=0.0001;TONO.press(1);}')
+    page.wait_for_function('()=>TONO.G.players[1].score===1500', timeout=2000)
+    page.evaluate('()=>TONO.release(1)')
+    assert page.evaluate('()=>TONO.G.alert') == 2
+    page.evaluate('()=>{TONO.G.players[0].p=0.0001;TONO.press(0);}')
+    page.wait_for_function('()=>TONO.G.players[0].score===350', timeout=2000)
+    page.evaluate('()=>TONO.release(0)')
+    assert page.evaluate('()=>TONO.G.alert') == 1
+    page.click('#btnQuit')
+    page.wait_for_timeout(200)
+
     # night: treasure points, two catches = smoke
     start(page, 'night-castle', 2)
     extend(page)
