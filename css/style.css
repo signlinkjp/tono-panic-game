@@ -772,3 +772,5 @@ html[data-stage="night-castle"] .slot__pts { font-size: clamp(8px, calc(var(--st
 
 /* v0.4.4: only hide the guide; routes and movement are unchanged. */
 #routeGuides { display: none !important; }
+
+.net-card{display:flex;flex-direction:column;gap:.4rem;max-height:90dvh;overflow-y:auto}.net-card input{min-width:0;width:100%;font:inherit;font-size:.65rem;padding:.3rem;border:1px solid #a58e68;border-radius:8px}.net-card button{min-height:44px}.net-card button[hidden]{display:none}.net-card button:disabled{opacity:.5}#netQr{text-align:center}#netQr svg{max-width:100%;height:auto}#netStatus{font-size:.65rem;overflow-wrap:anywhere}.net-card p{margin:.1rem 0;font-size:.65rem}
