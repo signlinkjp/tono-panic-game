@@ -11,8 +11,8 @@
 <meta name="description" content="監視キャラの隙に、宝・お団子・巻物を盗み出せ！ 朝の道場・お昼のお寺・夜のお城の3ステージ。長押しでしのび足、予兆を見て指を離す和風パーティーゲーム。">
 <link rel="icon" href="assets/img/icon-192.png">
 <link rel="apple-touch-icon" href="assets/img/icon-180.png">
-<link rel="manifest" href="manifest.webmanifest?v=0.4.4">
-<link rel="stylesheet" href="css/style.css?v=0.4.4">
+<link rel="manifest" href="manifest.webmanifest?v=0.5.0">
+<link rel="stylesheet" href="css/style.css?v=0.5.0">
 </head>
 <body>
 <div id="app" class="app">
@@ -83,7 +83,7 @@
             <b data-i18n="stageNight"></b>
             <small data-i18n="stageNightSub"></small>
           </span>
-          <span class="stage-card__diff" data-i18n="diffAdvanced"></span>
+          <span class="stage-card__diff"><span data-i18n="diffAdvanced"></span> · 🔒 PRO</span>
         </button>
       </div>
 
@@ -106,6 +106,7 @@
       </div>
 
       <button class="primary-btn start-btn" id="btnStart" data-i18n="start"></button>
+      <button class="primary-btn" id="btnOnline" data-nin2-ja="通信対戦" data-nin2-en="Online match">通信対戦</button>
     </div>
 
     <div class="sectionHead">
@@ -114,7 +115,7 @@
     </div>
     <div class="collection" id="collection"></div>
 
-    <footer class="credit-line"><span data-i18n="credit"></span><span class="ver">v0.4.4</span></footer>
+    <footer class="credit-line"><span data-i18n="credit"></span><span class="ver">v0.5.0</span></footer>
   </section>
 
   <!-- ============ game ============ -->
@@ -239,10 +240,22 @@
     </div>
   </div>
 
+<div class="modal" id="onlineModal"><div class="modal__card net-card"><h2 data-nin2-ja="通信対戦" data-nin2-en="Online match">通信対戦</h2>
+<p data-nin2-ja="無料：初級・中級のQR対戦（2人）" data-nin2-en="Free: 2-player QR match, beginner/intermediate">無料：初級・中級のQR対戦（2人）</p>
+<button class="primary-btn" id="netQrCreate" data-nin2-ja="QR招待を作る" data-nin2-en="Create QR invite" >QR招待を作る</button>
+<button class="primary-btn" id="netJoinInvite" data-nin2-ja="QR対戦に参加" data-nin2-en="Join QR match" hidden>QR対戦に参加</button>
+<button class="ghost-btn" id="netQuick" data-nin2-ja="クイック対戦 🔒 PRO" data-nin2-en="Quick match · PRO" >クイック対戦 🔒 PRO</button>
+<button class="ghost-btn" id="netRoomCreate" data-nin2-ja="ルーム作成 🔒 PRO" data-nin2-en="Create room · PRO" >ルーム作成 🔒 PRO</button>
+<input id="netCode" autocomplete="off" autocapitalize="off" maxlength="24" placeholder="Room code" aria-label="Room code">
+<button class="ghost-btn" id="netRoomJoin" data-nin2-ja="ルーム参加 🔒 PRO" data-nin2-en="Join room · PRO" >ルーム参加 🔒 PRO</button>
+<div id="netQr"></div><input id="netInvite" readonly aria-label="Invite link">
+<button class="ghost-btn" id="netCopy" data-nin2-ja="リンクをコピー" data-nin2-en="Copy link" >リンクをコピー</button><p id="netStatus" role="status"></p>
+<button class="primary-btn" id="netStart" data-nin2-ja="対戦開始" data-nin2-en="Start match" disabled>対戦開始</button><button class="ghost-btn" id="netCancel" data-nin2-ja="キャンセル" data-nin2-en="Cancel" >キャンセル</button>
+</div></div>
   <div class="modal" id="proModal">
     <div class="modal__card">
       <h2><span data-i18n="proTitle"></span></h2>
-      <p class="pro-note" data-i18n="proNote"></p>
+      <p class="pro-note" data-nin2-ja="上級・クイック・ルーム対戦はPRO専用。購入・復元・サーバー認証は未接続です。" data-nin2-en="Advanced, quick and room matches require PRO. Purchase/restore and server authorization are not connected yet.">上級・クイック・ルーム対戦はPRO専用。購入・復元・サーバー認証は未接続です。</p>
       <ul class="pro-list">
         <li><span data-i18n="f1"></span><b data-i18n="soon"></b></li>
         <li><span data-i18n="f2"></span><b data-i18n="soon"></b></li>
@@ -258,9 +271,10 @@
   <div class="toast-global" id="soundHint" data-i18n="soundTap"></div>
 </div>
 
-<script src="js/i18n.js?v=0.4.4"></script>
-<script src="js/data.js?v=0.4.4"></script>
-<script src="js/audio.js?v=0.4.4"></script>
-<script src="js/game.js?v=0.4.4"></script>
+<script src="js/i18n.js?v=0.5.0"></script>
+<script src="js/data.js?v=0.5.0"></script>
+<script src="js/audio.js?v=0.5.0"></script>
+<script src="js/game.js?v=0.5.0"></script>
+<script type="module" src="js/online.js?v=0.5.0"></script>
 </body>
 </html>
