@@ -11,8 +11,8 @@
 <meta name="description" content="監視キャラの隙に、宝・お団子・巻物を盗み出せ！ 朝の道場・お昼のお寺・夜のお城の3ステージ。長押しでしのび足、予兆を見て指を離す和風パーティーゲーム。">
 <link rel="icon" href="assets/img/icon-192.png">
 <link rel="apple-touch-icon" href="assets/img/icon-180.png">
-<link rel="manifest" href="manifest.webmanifest?v=0.5.0">
-<link rel="stylesheet" href="css/style.css?v=0.5.0">
+<link rel="manifest" href="manifest.webmanifest?v=0.5.1">
+<link rel="stylesheet" href="css/style.css?v=0.5.1">
 </head>
 <body>
 <div id="app" class="app">
@@ -115,7 +115,7 @@
     </div>
     <div class="collection" id="collection"></div>
 
-    <footer class="credit-line"><span data-i18n="credit"></span><span class="ver">v0.5.0</span></footer>
+    <footer class="credit-line"><span data-i18n="credit"></span><span class="ver">v0.5.1</span></footer>
   </section>
 
   <!-- ============ game ============ -->
@@ -243,9 +243,16 @@
   <div class="modal" id="onlineModal">
     <div class="modal__card net-card">
       <h2 data-i18n="onlineTitle"></h2>
+      <div id="netMenu" class="net-menu">
       <p class="net-tag"><b>FREE</b><span data-i18n="onlineFreeNote"></span></p>
       <button class="primary-btn" id="netQrCreate" data-i18n="onlineQr"></button>
-      <button class="ghost-btn" id="netJoinInvite" data-i18n="onlineQrJoin" hidden></button>
+      <label class="net-label" for="netQrStage" data-i18n="stagePick"></label>
+      <select id="netQrStage">
+        <option value="morning-dojo" data-i18n="stageMorning"></option>
+        <option value="noon-temple" data-i18n="stageNoon"></option>
+      </select>
+      <input id="netQrCode" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="6" data-i18n-placeholder="onlineCodeHint" aria-label="QR invitation code">
+      <button class="primary-btn" id="netQrJoin" data-i18n="onlineQrJoin"></button>
       <p class="net-tag net-tag--pro"><b>PRO</b><span data-i18n="onlineProNote"></span></p>
       <button class="ghost-btn net-pro" id="netQuick"><span data-i18n="onlineQuick"></span><i class="lock" data-i18n="proLock"></i></button>
       <div class="net-room">
@@ -257,12 +264,21 @@
       <button class="ghost-btn net-pro" id="netRoomCreate"><span data-i18n="onlineRoomCreate"></span><i class="lock" data-i18n="proLock"></i></button>
       <input id="netCode" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="6" data-i18n-placeholder="onlineCodeHint" aria-label="Room code">
       <button class="ghost-btn net-pro" id="netRoomJoin"><span data-i18n="onlineRoomJoin"></span><i class="lock" data-i18n="proLock"></i></button>
-      <div id="netQr" hidden></div>
+      </div>
+      <div id="netLobby" class="net-lobby" hidden>
+        <p id="netLobbyInfo" class="net-lobby-info"></p>
+        <p id="netLobbyCode" class="net-lobby-code" hidden></p>
+        <p id="netRoster" class="net-roster" hidden></p>
+        <button class="primary-btn" id="netJoinInvite" data-i18n="onlineQrJoin" hidden></button>
+        <div id="netQr" hidden></div>
       <input id="netInvite" readonly aria-label="Invite link" hidden>
       <button class="ghost-btn" id="netCopy" data-i18n="onlineCopy" hidden></button>
-      <p id="netStatus" role="status"></p>
-      <button class="primary-btn" id="netStart" data-i18n="onlineStart" disabled hidden></button>
-      <button class="ghost-btn" id="netCancel" data-i18n="onlineCancel"></button>
+      </div>
+      <div class="net-actions">
+        <p id="netStatus" role="status" aria-live="polite"></p>
+        <button class="primary-btn" id="netStart" data-i18n="onlineStart" disabled hidden></button>
+        <button class="ghost-btn" id="netCancel" data-i18n="onlineCancel"></button>
+      </div>
     </div>
   </div>
   <div class="modal" id="proModal">
@@ -288,11 +304,11 @@
   <div class="toast-global" id="soundHint" data-i18n="soundTap"></div>
 </div>
 
-<script src="js/i18n.js?v=0.5.0"></script>
-<script src="js/data.js?v=0.5.0"></script>
-<script src="js/audio.js?v=0.5.0"></script>
-<script src="js/game.js?v=0.5.0"></script>
-<script type="module" src="js/pro.js?v=0.5.0"></script>
-<script type="module" src="js/online.js?v=0.5.0"></script>
+<script src="js/i18n.js?v=0.5.1"></script>
+<script src="js/data.js?v=0.5.1"></script>
+<script src="js/audio.js?v=0.5.1"></script>
+<script src="js/game.js?v=0.5.1"></script>
+<script type="module" src="js/pro.js?v=0.5.1"></script>
+<script type="module" src="js/online.js?v=0.5.1"></script>
 </body>
 </html>
