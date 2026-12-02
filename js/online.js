@@ -51,6 +51,8 @@ let held = false;
 let lastSend = 0;
 let lastPulse = 0;
 let netCount = 2;
+let pendingInvite = null;
+const FREE = ['morning-dojo','noon-temple'];
 
 const stage = () => game().UI.stageId;
 const seconds = (id) => {
@@ -71,17 +73,36 @@ function paintCount() {
   });
 }
 
+function view(lobby, info = '') {
+  $('#netMenu').hidden = lobby;
+  $('#netLobby').hidden = !lobby;
+  $('#netLobbyInfo').textContent = info;
+  const card = $('#onlineModal .net-card');
+  if (card) card.scrollTop = 0;
+}
+function roster() {
+  const el = $('#netRoster');
+  el.hidden = !s;
+  if (s) el.textContent = T('netPlayersReady', { n: s.role === 'host' ? 1 + s.roster.slice(1).filter(id=>s.readyIds[id]).length : s.roster.length, total: s.count });
+}
+function showCode(code) {
+  const el = $('#netLobbyCode');
+  el.textContent = code ? String(code).toUpperCase() : '';
+  el.hidden = !code;
+}
 function reset(bye = true) {
   const old = s;
-  if (!old) return;
-  if (bye) send('bye');
+  if (old && bye) send('bye');
+  pendingInvite = null;
+  const joinInvite = $('#netJoinInvite'); if (joinInvite) joinInvite.hidden = true;
   s = null;
   clearInterval(interval);
   interval = null;
   held = false;
   seq = 0;
-  if (old.lobbyTimer) clearInterval(old.lobbyTimer);
-  old.client.close();
+  if (old?.lobbyTimer) clearInterval(old.lobbyTimer);
+  old?.client.close();
+  showCode(''); roster(); view(false);
   const qr = $('#netQr');
   if (qr) qr.replaceChildren();
   const invite = $('#netInvite');
@@ -122,13 +143,15 @@ function open(role, mode, id, session, st, count, topic) {
   const start = $('#netStart');
   if (start) { start.disabled = true; start.hidden = role !== 'host'; }
   show('#onlineModal');
+  view(true, T(mode === 'qr' ? (role === 'host' ? 'netQrHostHelp' : 'netQrGuestHelp') : 'onlineTitle'));
+  showCode(mode === 'quick' ? '' : session); roster();
   say('netConnecting');
   client.subscribe(topic, {
     onStatus: (x) => {
       if (s !== state) return;
       if (x === 'joined') {
         client.track(topic, { kind: mode, id, role, stage: st });
-        if (role === 'guest') send('hello');
+        if (role === 'guest') { send('hello'); if(state.ready) send('ready'); }
         else if (mode === 'room') say('netRoomCode', { code: session });
         else say('netWaiting');
       } else if (x === 'error' || x === 'closed' || x === 'reconnecting') {
@@ -143,12 +166,13 @@ function open(role, mode, id, session, st, count, topic) {
 function create(mode) {
   try { game().initAudio(); } catch (e) { /* no audio yet */ }
   const count = mode === 'qr' ? 2 : netCount;
-  if (!access()?.canMode(mode, stage(), count)) { openPro(); return; }
+  const st = mode === 'qr' ? $('#netQrStage').value : stage();
+  if (!access()?.canMode(mode, st, count)) { openPro(); return; }
   const code = newCode();
-  open('host', mode, newId(), code, stage(), count, topicFor(mode, code));
+  open('host', mode, newId(), code, st, count, topicFor(mode, code));
   const u = new URL(CONFIG.base);
   if (mode === 'qr') u.searchParams.set('nin2qr', code); else u.searchParams.set('nin2room', code);
-  u.searchParams.set('s', stage());
+  u.searchParams.set('s', st);
   const link = u.href;
   const invite = $('#netInvite');
   if (invite) { invite.value = link; invite.hidden = false; }
@@ -156,16 +180,16 @@ function create(mode) {
   if (copy) copy.hidden = false;
   if (mode === 'qr') {
     const qr = $('#netQr');
-    if (qr) { qr.innerHTML = renderQrSvg(link, { sizePx: 196 }); qr.hidden = false; }
+    if (qr) { try { qr.innerHTML = renderQrSvg(link, { sizePx: 196 }); qr.hidden = false; } catch(e) { qr.hidden = true; } }
   }
-  say('netRoomCode', { code });
+  say('netConnecting');
 }
 
-function join(mode, code) {
+function join(mode, code, invitedStage) {
   try { game().initAudio(); } catch (e) { /* no audio yet */ }
   const clean = String(code || '').trim().toLowerCase();
   if (!codeOK(clean)) { say('netInvalidCode'); return; }
-  const st = stage();
+  const st = mode === 'qr' ? (FREE.includes(invitedStage) ? invitedStage : $('#netQrStage').value) : stage();
   const count = 2;
   if (!access()?.canMode(mode, st, mode === 'qr' ? 2 : 4)) { openPro(); return; }
   open('guest', mode, newId(), clean, st, count, topicFor(mode, clean));
@@ -187,6 +211,7 @@ function quick() {
   };
   s = state;
   show('#onlineModal');
+  view(true, T('onlineQuick')); roster();
   say('netWaiting');
 
   /* Presence alone keeps a ghost for a while after a socket dies. A 1 s lobby
@@ -244,9 +269,11 @@ function receive(event, m) {
   if (!s || !m || !idOK(m.from) || m.from === s.id || m.session !== s.session) return;
   const t = Date.now();
   if (s.role === 'host') {
+    if (event === 'hello' && s.playing && !s.roster.includes(m.from)) { send('full', {to:m.from}); return; }
     if (event === 'hello' && !s.playing) {
       if (!s.roster.includes(m.from) && s.roster.length < s.count) s.roster.push(m.from);
       if (s.roster.includes(m.from)) {
+        s.last[m.from] = t; roster();
         send('accept', { to: m.from, roster: s.roster, stage: s.stage, count: s.count });
       } else {
         send('full', { to: m.from });
@@ -260,7 +287,7 @@ function receive(event, m) {
       s.ready = s.roster.length === s.count && s.roster.slice(1).every((x) => s.readyIds[x]);
       const start = $('#netStart');
       if (start) start.disabled = !s.ready;
-      say(s.ready ? 'netAllReady' : 'netWaiting');
+      roster(); say(s.ready ? 'netAllReady' : 'netWaiting');
     }
     if (event === 'input' && s.playing && !s.finishing && inputOK(m, game().G.aims.length) && m.seq > (s.inputSeq[m.from] ?? -1)) {
       s.inputSeq[m.from] = m.seq;
@@ -277,7 +304,7 @@ function receive(event, m) {
         s.ready = false;
         const start = $('#netStart');
         if (start) start.disabled = true;
-        say('netWaiting');
+        roster(); say('netWaiting');
       }
     }
   } else if (s.role === 'guest') {
@@ -292,7 +319,7 @@ function receive(event, m) {
       s.count = m.count;
       s.ready = true;
       s.lastSeen = t;
-      send('ready');
+      send('ready'); roster();
       say('netHostWait');
     }
     if (m.from !== s.host) return;
@@ -343,7 +370,11 @@ function tick() {
   s.client.checkAlive(t);
   if (!s.playing) {
     if (t - s.started > 120000) { fail('netTimeout'); return; }
-    if (s.role === 'guest' && t - lastPulse >= 1500) { lastPulse = t; send(s.ready ? 'ready' : 'hello'); }
+    if (s.role === 'guest' && t - lastPulse >= 1500) { lastPulse = t; send('hello'); if(s.ready)send('ready'); }
+    if (s.role === 'host') {
+      const stale = s.roster.slice(1).filter(id=>t-(s.last[id]||s.started)>12000);
+      if(stale.length){s.roster=s.roster.filter(id=>!stale.includes(id));stale.forEach(id=>delete s.readyIds[id]);s.ready=false;$('#netStart').disabled=true;roster();say('netWaiting');}
+    }
     return;
   }
   if (s.finishing) { if (t >= s.finishing) { reset(false); } else publish(); return; }
@@ -393,19 +424,25 @@ function readInvite() {
   const qr = u.searchParams.get('nin2qr');
   const room = u.searchParams.get('nin2room');
   const st = u.searchParams.get('s');
-  if (st && game().DATA.stages.some((x) => x.id === st)) game().selectStage(st);
-  if (qr && codeOK(qr)) {
+  if (qr && codeOK(qr.toLowerCase())) {
     whenTitle(() => {
       const btn = $('#netJoinInvite');
+      pendingInvite = {code: qr.toLowerCase(), stage: FREE.includes(st) ? st : FREE[0]};
+      $('#netQrStage').value = pendingInvite.stage;
+      show('#onlineModal'); view(true, T('netQrGuestHelp')); showCode(pendingInvite.code);
       if (btn) {
         btn.hidden = false;
-        btn.onclick = () => { btn.hidden = true; join('qr', qr); };
+        btn.onclick = () => {
+          if (!pendingInvite) return;
+          const {code, stage} = pendingInvite;
+          join('qr', code, stage);
+        };
       }
-      show('#onlineModal');
       say('netJoinInvite');
     });
     return;
   }
+  if (st && game().DATA.stages.some((x) => x.id === st)) game().selectStage(st);
   if (room && codeOK(room)) {
     const field = $('#netCode');
     if (field) field.value = room;
@@ -421,10 +458,13 @@ document.addEventListener('DOMContentLoaded', () => {
   if (online) online.onclick = () => {
     try { game().initAudio(); } catch (e) { /* no audio yet */ }
     show('#onlineModal');
-    if (!s) say('');
+    if (!s && !pendingInvite) { $('#netQrStage').value = FREE.includes(stage()) ? stage() : FREE[0]; view(false); say(''); }
     access()?.syncUI?.();
   };
   const qr = $('#netQrCreate'); if (qr) qr.onclick = () => create('qr');
+  $('#netQrJoin').onclick = () => join('qr', $('#netQrCode').value);
+  $('#netQrCode').addEventListener('keydown', e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();join('qr',e.currentTarget.value);}});
+  $('#onlineModal').addEventListener('click',e=>{if(e.target===$('#onlineModal')){reset();say('');}});
   const room = $('#netRoomCreate'); if (room) room.onclick = () => create('room');
   const quickBtn = $('#netQuick'); if (quickBtn) quickBtn.onclick = () => quick();
   const joinBtn = $('#netRoomJoin');
@@ -443,10 +483,11 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   paintCount();
   const lang = $('#langSelect');
-  if (lang) lang.addEventListener('change', () => setTimeout(repaintStatus, 0));
+  if (lang) lang.addEventListener('change', () => setTimeout(()=>{repaintStatus();roster();}, 0));
   window.addEventListener('pagehide', () => reset());
+  window.addEventListener('pageshow', e=>{if(e.persisted&&!s)readInvite();});
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && s && s.playing) input(game().G.network.idx, 'hold', false);
+    if (document.hidden && s && s.playing && game().G.network) input(game().G.network.idx, 'hold', false);
   });
   readInvite();
 });
