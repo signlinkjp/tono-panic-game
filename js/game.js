@@ -1,4 +1,4 @@
-/* NIN×NIN v0.4.1 — game logic.
+/* NIN×2 v0.4.2 — game logic.
  * The match state lives in one plain object (G) and is drawn by a single rAF loop, so an
  * online mode can later share the same state without touching the DOM code.
  *
