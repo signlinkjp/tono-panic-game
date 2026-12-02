@@ -1,4 +1,4 @@
-/* NIN×NIN — UI v0.4.1
+/* NIN×2 — UI v0.4.2
    Visual language fused from the reference build: warm washi paper, navy ink lines,
    vermilion buttons with a hard navy shadow, gold leaf accents, thick rounded cards.
    The v0.3.0 structure — portrait frame, bottom dock, warden badge, telegraph frames,
@@ -722,7 +722,7 @@ html.reduce-motion * { animation-duration: .001s !important; animation-iteration
   .opening { display: none !important; }
 }
 
-/* v0.4.1: rounded lettering, shuriken brand and scalable mobile layout */
+/* v0.4.2: rounded lettering, shuriken brand and scalable mobile layout */
 .logo-main { display: inline-flex; align-items: center; justify-content: center; gap: .06em; font-style: normal; font-size: clamp(32px, 11vw, 56px); letter-spacing: -.06em; font-weight: 1000; }
 .logo-main i, .logo-main b { font-style: normal; font-weight: 1000; }
 .brand-shuriken { display: inline-block; flex: none; width: .88em; height: .88em; vertical-align: -.05em; filter: drop-shadow(0 2px 0 #cbb88f); }
@@ -753,3 +753,6 @@ html.narrow-hud .stage-chip { max-width: 32vw; }
 .pbtn__hint, .pbtn__state { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; line-height: 1.12; }
 .slot__pts { font-size: clamp(7px, calc(var(--stage-h, 600px) * .021 * var(--text-scale)), 18px); }
 @media (max-height: 660px) { .controls { gap: 5px; padding: 6px 8px calc(env(safe-area-inset-bottom) + 7px); } .pbtn { min-height: 48px; padding: 4px; } .controls.solo .pbtn { min-height: 62px; } .pbtn__label { font-size: clamp(15px, .78rem, 24px); } }
+
+/* Four-point shuriken is angled like the multiplication sign. */
+.brand-shuriken { transform: rotate(45deg); }
