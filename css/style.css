@@ -234,6 +234,7 @@ html[data-text='l'] .brandbox b { display: none; }
 .itemTile b { font-size: clamp(7px, .42rem, 10px); font-weight: 900; color: #4a3a22; line-height: 1.16; overflow-wrap: anywhere; }
 .itemTile small { font-family: var(--num); font-size: clamp(7px, .38rem, 9px); font-weight: 800; color: #8a6a3a; }
 
+.credit-line .ver { margin-left: .45em; font-family: var(--num); opacity: .8; white-space: nowrap; }
 .credit-line {
   margin-top: auto; padding: .1rem .2rem 0; text-align: center;
   font-size: clamp(7px, .4rem, 10px); line-height: 1.35; color: #8a7a5c; font-weight: 700;
