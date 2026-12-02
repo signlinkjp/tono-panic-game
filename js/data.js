@@ -7,7 +7,7 @@
  * Routes curve through the lower floor and end in the upper side passages.
  */
 window.DATA = {
-  version: '0.4.4',
+  version: '0.5.0',
   title: 'NIN×2',
   subtitle: '',
 
