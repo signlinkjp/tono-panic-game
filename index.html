@@ -5,10 +5,10 @@
 <title>TONO PANIC!! とのパニック</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="screen-orientation" content="portrait">
-<meta name="theme-color" content="#3a1030">
+<meta name="theme-color" content="#160f2a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="description" content="殿様に見つからずに宝物を盗み出せ！ ボタンを離す反射神経×宝物争奪戦の和風パーティーゲーム。">
+<meta name="description" content="イビキをかく殿様の隙に、棚の宝物をタップで盗み出せ！ 長押しでしのび足×宝物争奪戦の和風パーティーゲーム。">
 <link rel="icon" href="assets/img/icon-192.png">
 <link rel="apple-touch-icon" href="assets/img/icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -17,14 +17,19 @@
 <body>
 <div id="app" class="app">
 
-  <!-- ============ opening ============ -->
+  <!-- ============ opening cutscene ============ -->
   <section id="opening" class="opening">
-    <div class="opening__inner">
-      <img id="openingLord" class="opening__lord" src="assets/img/lord-laugh.webp" alt="">
-      <div class="opening__logo"><span class="logo-main">TONO PANIC<em>!!</em></span><span class="logo-sub">とのパニック</span></div>
-      <p class="opening__line" data-i18n="tagline"></p>
-      <p class="opening__tap" data-i18n="tapStart"></p>
+    <div class="opening__bg"></div>
+    <div class="opening__moon"></div>
+    <div class="opening__roof"></div>
+    <div class="opening__ninja">
+      <img src="assets/img/ninja-black-sneak.webp" alt="">
     </div>
+    <div class="opening__text">
+      <p class="opening__line1" data-i18n="op1"></p>
+      <p class="opening__line2" data-i18n="op2"></p>
+    </div>
+    <button id="btnSkipOpening" class="opening__skip" data-i18n="skip"></button>
   </section>
 
   <!-- ============ title ============ -->
@@ -37,7 +42,15 @@
       <p class="tagline" data-i18n="tagline"></p>
     </div>
     <div class="title-lord">
-      <img id="titleLord" src="assets/img/lord-fan.webp" alt="殿様">
+      <div class="title-ninjas" aria-hidden="true">
+        <img class="tninja tninja--1" src="assets/img/ninja-red-peek.webp" alt="">
+        <img class="tninja tninja--2" src="assets/img/ninja-blue-hang.webp" alt="">
+        <img class="tninja tninja--3" src="assets/img/ninja-green-peek.webp" alt="">
+        <img class="tbooty tbooty--1" src="assets/img/treasure-crown.webp" alt="">
+        <img class="tbooty tbooty--2" src="assets/img/treasure-maneki.webp" alt="">
+      </div>
+      <img id="titleLord" src="assets/img/lord-sleep.webp" alt="殿様">
+      <div class="zzz title-zzz" aria-hidden="true"><b>Z</b><b>z</b><b>z</b></div>
     </div>
     <div class="title-menu">
       <div class="mode-grid">
@@ -71,14 +84,24 @@
       <div class="stage__bg" id="stageBg"></div>
       <div class="stage__vignette"></div>
       <div class="exit-mark" id="exitMark"><span data-i18n="exit">出口</span></div>
+      <div class="shelf" id="shelf"></div>
       <div class="lane" id="lanes"></div>
-      <div class="lord" id="lord"><img id="lordImg" src="assets/img/lord-back.webp" alt="殿様"><span class="lord__cry" id="lordCry"></span></div>
+      <div class="lord" id="lord">
+        <img id="lordImg" src="assets/img/lord-sleep.webp" alt="殿様">
+        <div class="zzz" id="zzz" aria-hidden="true"><b>Z</b><b>z</b><b>z</b></div>
+        <span class="lord__cry" id="lordCry"></span>
+      </div>
+      <div class="grab-guide" id="grabGuide"><span data-i18n="grab"></span></div>
       <div class="fx" id="fxLayer"></div>
       <div class="toast" id="toast"></div>
       <div class="turn-flash" id="turnFlash"></div>
     </div>
 
     <div class="controls controls-dock" id="controls">
+      <div class="solo-panel" id="soloPanel">
+        <span class="solo-label" data-i18n="soloScore"></span>
+        <b id="soloScore">0</b>
+      </div>
       <button class="pbtn" data-p="0">
         <span class="pbtn__ring"></span>
         <span class="pbtn__label">1P</span>

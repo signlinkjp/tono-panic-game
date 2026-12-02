@@ -16,5 +16,35 @@
   "speaker": 11,
   "bytes": 13005,
   "sha256": "3bec8cccfb80"
+ },
+ "chase": {
+  "text": "曲者め、待てぃ！！",
+  "speaker": 40,
+  "bytes": 31725,
+  "sha256": "305f4c8a0e39"
+ },
+ "snore-a": {
+  "text": "むにゃ…すぴー…",
+  "speaker": 11,
+  "bytes": 25005,
+  "sha256": "a01c20073970"
+ },
+ "snore-b": {
+  "text": "すぴー…すぴー…",
+  "speaker": 11,
+  "bytes": 26445,
+  "sha256": "4402786421f2"
+ },
+ "yawn": {
+  "text": "ふぁ〜…むにゃむにゃ…",
+  "speaker": 11,
+  "bytes": 25965,
+  "sha256": "6a18a3d89d21"
+ },
+ "wake": {
+  "text": "何奴だ！！",
+  "speaker": 40,
+  "bytes": 17805,
+  "sha256": "c907a3d79100"
  }
 }

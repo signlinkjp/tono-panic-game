@@ -2,7 +2,7 @@
  * Everything that designers tune lives here: treasures, timings, stage layout.
  * Adding a stage only means adding an entry to DATA.stages. */
 window.DATA = {
-  version: '0.1.0',
+  version: '0.2.0',
   title: 'TONO PANIC!!',
   subtitle: 'とのパニック',
 
@@ -10,44 +10,43 @@ window.DATA = {
   roundSeconds: 90,
   countdownSeconds: 3,
 
-  // ---- movement (normalised stage units: 0..1 of the lane length) ----
-  moveSpeed: 0.32,        // lane fractions per second
-  pickupAt: 0.30,         // treasure row (y of the lane)
-  exitAt: 0.93,           // exit / start row
-  carryDepositDelay: 0.35,
+  // ---- movement (normalised stage units: 0..1 of the stage height) ----
+  moveSpeed: 0.145,        // stage fractions per second (long trip: exit -> shelf)
+  shelfArrive: 0.995,      // p at which a ninja is considered "at the shelf"
 
-  // ---- lord timing ----
-  graceBase: 470,         // ms to release after the lord turns (alert 0)
-  graceStep: 62,          // ms removed per alert level
-  graceMin: 300,
-  turnFaceMs: 170,        // half of the turn animation, judgement lands at the end
-  faceMin: 1100,          // ms the lord keeps facing the players
-  faceMax: 2100,
-  chantGapMin: 300,       // ms between chant syllables
-  chantGapMax: 520,
-  turnAfterMin: 3,        // the turn comes after at least this many syllables
-  turnAfterMax: 9,
-  resumeGapMin: 700,      // pause before the next chant starts
-  resumeGapMax: 1300,
+  // ---- lord's sleep (he wakes up at random, more often as the alert rises) ----
+  sleepMin: 1500,          // ms asleep before he stirs (alert 0)
+  sleepMax: 3200,
+  sleepStep: 220,          // ms removed from both ends per alert level
+  stirBase: 640,           // ms of "むくり" warning before his eyes open
+  stirStep: 90,
+  stirMin: 300,
+  awakeMin: 900,           // ms he stays glaring
+  awakeMax: 1700,
+  wakeCatchStun: 1000,
 
   // ---- rules ----
   catchesToEliminate: 2,
-  hideForMs: 900,
-  restockMs: 900,
-  restockMode: 'rotate',  // 'rotate' = the lord puts out another treasure, 'same' = the same one revives
+  hideForMs: 900,          // kept for the hide animation timing
+  restockMs: 2200,
 
   // ---- treasures (data-driven; points and danger tier) ----
   treasures: [
-    { id: 'koban',   points: 100,  tier: 0, scale: 0.78 },
-    { id: 'dango',   points: 150,  tier: 0, scale: 0.86 },
-    { id: 'scroll',  points: 250,  tier: 0, scale: 0.9 },
-    { id: 'vase',    points: 350,  tier: 1, scale: 0.94 },
-    { id: 'magatama',points: 500,  tier: 1, scale: 0.82 },
-    { id: 'fan',     points: 600,  tier: 1, scale: 0.9 },
-    { id: 'maneki',  points: 750,  tier: 2, scale: 0.94 },
-    { id: 'crown',   points: 1000, tier: 2, scale: 0.9 },
-    { id: 'dragon',  points: 1500, tier: 3, scale: 1.0 }
+    { id: 'koban',    points: 100,  tier: 0, scale: 0.82 },
+    { id: 'dango',    points: 150,  tier: 0, scale: 0.88 },
+    { id: 'scroll',   points: 250,  tier: 0, scale: 0.9 },
+    { id: 'vase',     points: 350,  tier: 1, scale: 0.94 },
+    { id: 'shuriken', points: 400,  tier: 1, scale: 0.9 },
+    { id: 'magatama', points: 500,  tier: 1, scale: 0.85 },
+    { id: 'fan',      points: 600,  tier: 1, scale: 0.92 },
+    { id: 'maneki',   points: 750,  tier: 2, scale: 0.94 },
+    { id: 'crown',    points: 1000, tier: 2, scale: 0.9 },
+    { id: 'dragon',   points: 1500, tier: 3, scale: 1.0 }
   ],
+
+  // shelf order: top row then bottom row, left to right
+  shelfOrder: ['koban', 'dango', 'scroll', 'vase', 'shuriken',
+               'magatama', 'fan', 'maneki', 'crown', 'dragon'],
 
   players: [
     { id: 'p1', color: 'black', hex: '#2b2b33', accent: '#ffd76a' },
@@ -56,32 +55,32 @@ window.DATA = {
     { id: 'p4', color: 'green', hex: '#2f8a4a', accent: '#ffe08a' }
   ],
 
-  // ---- stage: data structure so 桜の間 / 月夜の間 / からくりの間 can be added later ----
+  // ---- stage: data structure so other rooms can be added later ----
   stages: [
     {
-      id: 'golden-hall',
-      name: { ja: '黄金の大広間', en: 'Golden Great Hall' },
-      bg: { wide: 'assets/img/bg-hall-wide.webp', tall: 'assets/img/bg-hall-tall.webp' },
-      // geometry depends on the background crop, so each orientation keeps the
-      // lord's feet on the tatami and the treasures in front of him
-      lord: { x: 0.5, y: 0.32, facingWall: true },
-      exit: { y: 0.94 },
-      startY: 0.9,
-      treasureY: 0.42,
+      id: 'night-bedroom',
+      name: { ja: '夜の寝室', en: 'Night Bedchamber' },
+      bg: { tall: 'assets/img/bg-night-tall.webp' },
       layout: {
-        portrait: { lordY: 0.315, treasureY: 0.425, exitY: 0.94 },
-        landscape: { lordY: 0.45, treasureY: 0.55, exitY: 0.945 }
+        portrait: {
+          exitY: 0.94,          // start / escape row (bottom of the room)
+          shelfY: 0.55,         // where a ninja stands at the shelf
+          shelfRows: [0.255, 0.345],  // treasure centre rows on the shelf
+          shelfCols: [0.22, 0.36, 0.5, 0.64, 0.78],
+          lordX: 0.5,
+          lordY: 0.765,         // bottom of the futon
+          lordH: 0.175          // futon height (stage fraction)
+        }
       },
       // lane x positions per player count (fractions of the stage width)
       lanes: {
         1: [0.5],
-        2: [0.28, 0.72],
-        3: [0.19, 0.5, 0.81],
-        4: [0.135, 0.385, 0.615, 0.865]
-      },
-      props: { exitLabel: true }
+        2: [0.27, 0.73],
+        3: [0.18, 0.5, 0.82],
+        4: [0.12, 0.37, 0.63, 0.88]
+      }
     }
   ],
 
-  defaultStage: 'golden-hall'
+  defaultStage: 'night-bedroom'
 };

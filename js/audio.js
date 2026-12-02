@@ -1,15 +1,23 @@
 /* TONO PANIC!! — audio engine.
  * Everything is synthesised with Web Audio (koto/taiko/shakuhachi-flavoured cues and a
  * pentatonic loop) except the lord's voice, which uses the bundled VOICEVOX MP3 clips.
- * AudioContext is created/resumed on the first user gesture and resumed again whenever
- * the page returns to the foreground, which is what iOS Safari needs. */
+ *
+ * iOS Safari: an AudioContext only starts from a real user gesture, and <audio> clips
+ * drop out or play silently. So:
+ *   - the context is created inside the very first touchstart/pointerdown and resumed
+ *     synchronously, with a one-sample silent buffer played in the same gesture;
+ *   - every voice clip is fetched and decoded into an AudioBuffer and played through an
+ *     AudioBufferSourceNode, so there is no <audio> element involved at all;
+ *   - visibilitychange / pageshow / focus / any tap re-checks the context state and
+ *     resumes it when the phone has interrupted it (lock screen, call, app switch).
+ */
 window.Audio = (function () {
-  let ctx = null, master, bgmBus, seBus, voiceBus;
-  let playing = true, bgmOn = true, seOn = true, voiceOn = true;
-  let unlocked = false;
+  let ctx = null, master, bgmBus, seBus, voiceBus, silentBuf;
+  let bgmOn = true, seOn = true, voiceOn = true;
+  let unlocked = false, primed = false;
   let timer = null, nextStepTime = 0, step = 0, tension = 0;
-  const buffers = new Map();
   const voices = new Map();
+  const durations = new Map();
   const STEP = 0.135;              // seconds per 16th note
   const PENTA = [0, 3, 5, 7, 10];  // minor pentatonic
 
@@ -19,14 +27,34 @@ window.Audio = (function () {
     if (!AC) return null;
     ctx = new AC();
     master = ctx.createGain(); master.gain.value = 0.9; master.connect(ctx.destination);
-    bgmBus = ctx.createGain(); bgmBus.gain.value = 0.32; bgmBus.connect(master);
+    bgmBus = ctx.createGain(); bgmBus.gain.value = 0.30; bgmBus.connect(master);
     seBus = ctx.createGain(); seBus.gain.value = 0.7; seBus.connect(master);
     voiceBus = ctx.createGain(); voiceBus.gain.value = 1.0; voiceBus.connect(master);
+    silentBuf = ctx.createBuffer(1, 1, ctx.sampleRate);
     return ctx;
   }
 
-  async function unlock() {
+  /** Call synchronously from a user gesture (iOS). Never awaited. */
+  function kick() {
     ensure();
+    if (!ctx) return false;
+    if (ctx.state !== 'running' && ctx.resume) { try { ctx.resume(); } catch (e) { /* ignore */ } }
+    if (!primed) {
+      try {
+        const s = ctx.createBufferSource();
+        s.buffer = silentBuf; s.connect(ctx.destination); s.start(0);
+        primed = true;
+      } catch (e) { /* ignore */ }
+    }
+    if (ctx.state === 'running') {
+      unlocked = true;
+      if (bgmOn) startBGM();
+    }
+    return unlocked;
+  }
+
+  async function unlock() {
+    kick();
     if (!ctx) return false;
     if (ctx.state === 'suspended') { try { await ctx.resume(); } catch (e) { /* ignore */ } }
     unlocked = ctx.state === 'running';
@@ -35,7 +63,23 @@ window.Audio = (function () {
   }
 
   function suspend() { if (ctx && ctx.state === 'running') ctx.suspend(); }
-  function resume() { if (!ctx) return; if (ctx.state === 'suspended') ctx.resume(); if (bgmOn) startBGM(); }
+  function resume() { if (!ctx) return; if (ctx.state !== 'running') ctx.resume(); if (bgmOn) startBGM(); }
+
+  /** Resume an already created context without creating one (focus / pageshow). */
+  function nudge() {
+    if (!ctx) return;
+    if (ctx.state !== 'running' && ctx.resume) { try { ctx.resume(); } catch (e) { /* ignore */ } }
+    if (ctx.state === 'running' && bgmOn) startBGM();
+  }
+
+  // Any gesture on the page keeps the audio graph alive; a locked phone or a call can
+  // leave it "interrupted", and the next tap puts it back on its feet.
+  ['pointerdown', 'touchstart', 'keydown', 'click'].forEach((ev) => {
+    document.addEventListener(ev, kick, { capture: true, passive: true });
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) nudge(); });
+  window.addEventListener('pageshow', () => { nudge(); });
+  window.addEventListener('focus', () => { nudge(); });
 
   // ---------- helpers ----------
   function now() { return ctx ? ctx.currentTime : 0; }
@@ -68,7 +112,6 @@ window.Audio = (function () {
     const o = ctx.createOscillator(), g = envGain(t, gain, 0.004, 0.26);
     o.type = 'sine'; o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(46, t + 0.22);
     o.connect(g); g.connect(bus || seBus); o.start(t); o.stop(t + 0.3);
-    // skin noise
     const s = ctx.createBufferSource(), ng = ctx.createGain(), bp = ctx.createBiquadFilter();
     s.buffer = noise(); bp.type = 'bandpass'; bp.frequency.value = 320; ng.gain.value = gain * 0.25;
     s.connect(bp); bp.connect(ng); ng.connect(bus || seBus); s.start(t); s.stop(t + 0.06);
@@ -112,7 +155,7 @@ window.Audio = (function () {
 
   function startBGM() {
     ensure();
-    if (!ctx || !bgmOn) return;
+    if (!ctx || !bgmOn || ctx.state !== 'running') return;
     if (timer) return;
     nextStepTime = ctx.currentTime + 0.12;
     timer = setInterval(scheduler, 60);
@@ -126,7 +169,7 @@ window.Audio = (function () {
   // ---------- SFX ----------
   const sfx = {
     ui() { if (!ok()) return; const t = now(); koto(midiFreq(76), t, 0.12, 0.25, seBus); },
-    step(pan) {
+    step() {
       if (!ok()) return;
       const t = now();
       const s = ctx.createBufferSource(), g = envGain(t, 0.12, 0.004, 0.05), lp = ctx.createBiquadFilter();
@@ -145,6 +188,14 @@ window.Audio = (function () {
       if (!ok()) return;
       const t = now();
       [84, 88, 91].forEach((m, i) => koto(midiFreq(m), t + i * 0.055, 0.22, 0.3, seBus));
+    },
+    rustle() {
+      // a futon rustles: low band-passed noise burst
+      if (!ok()) return;
+      const t = now();
+      const s = ctx.createBufferSource(), g = envGain(t, 0.14, 0.03, 0.35), lp = ctx.createBiquadFilter();
+      s.buffer = noise(); lp.type = 'bandpass'; lp.frequency.value = 700; lp.Q.value = 0.7;
+      s.connect(lp); lp.connect(g); g.connect(seBus); s.start(t); s.stop(t + 0.45);
     },
     turn() {
       if (!ok()) return;
@@ -192,10 +243,9 @@ window.Audio = (function () {
 
   // ---------- voice ----------
   const VOICE_URL = 'assets/audio/voice/ja/';
-  const CLIPS = ['start', 'chant-full', 'syl-da', 'syl-ru', 'syl-ma', 'syl-sa', 'syl-n', 'syl-ga', 'syl-ko', 'syl-ro',
-    'turn', 'caught', 'escaped', 'angry', 'laugh', 'found-treasure', 'suspicious', 'come-again', 'defeat'];
+  const CLIPS = ['start', 'turn', 'caught', 'escaped', 'angry', 'laugh', 'found-treasure', 'suspicious',
+    'come-again', 'defeat', 'snore-a', 'snore-b', 'yawn', 'wake', 'chase'];
 
-  const durations = new Map();
   function loadVoice(key) {
     if (!ctx) return Promise.resolve(null);
     if (voices.has(key)) return voices.get(key);
@@ -214,12 +264,13 @@ window.Audio = (function () {
   function stopVoice() {
     if (currentVoice) { try { currentVoice.stop(); } catch (e) {} currentVoice = null; }
   }
-  /** Play a voice clip. Resolves with {duration} (or null when muted/unavailable). */
+  /** Play a voice clip as a decoded AudioBufferSourceNode. Resolves with {duration} or null. */
   async function say(key) {
-    if (!voiceOn || !ctx || ctx.state !== 'running') { return null; }
+    if (!voiceOn || !ctx || ctx.state !== 'running') return null;
     stopVoice();
     const buf = await loadVoice(key);
     if (!buf) return null;
+    if (ctx.state !== 'running') { kick(); }
     const src = ctx.createBufferSource(), g = ctx.createGain();
     src.buffer = buf; g.gain.value = 1.0; src.connect(g); g.connect(voiceBus);
     src.start();
@@ -229,7 +280,7 @@ window.Audio = (function () {
   }
 
   return {
-    unlock, suspend, resume, startBGM, stopBGM,
+    kick, unlock, suspend, resume, startBGM, stopBGM,
     setBgm, setSe, setVoice, setTension: (v) => { tension = v; },
     sfx, say, stopVoice, loadVoice, preloadVoices, durationOf,
     get state() { return ctx ? ctx.state : 'none'; },

@@ -1,7 +1,7 @@
 {
   "name": "TONO PANIC!! とのパニック",
   "short_name": "TONO PANIC",
-  "description": "殿様に見つからずに宝物を盗み出せ！ ボタンを離す反射神経×宝物争奪戦の和風パーティーゲーム。",
+  "description": "イビキをかく殿様の隙に、棚の宝をタップで盗み出せ！ 長押しでしのび足×宝物争奪戦の和風パーティーゲーム。",
   "lang": "ja",
   "start_url": "./index.html",
   "scope": "./",
