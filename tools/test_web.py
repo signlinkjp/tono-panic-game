@@ -94,6 +94,11 @@ def start(page, stage, players=1, seconds=None):
     page.evaluate('()=>{TONO.G.warden.nextAt=performance.now()+1e9;}')
 
 
+def extend(page, ms=120000):
+    """Give the match a long clock so a slow check never trips the time-up screen."""
+    page.evaluate('(ms)=>{TONO.G.endAt=performance.now()+ms;}', ms)
+
+
 def rects(page, i=0):
     return page.evaluate("""(i)=>{
       const n=document.querySelectorAll('.ninja')[i].querySelector('img').getBoundingClientRect();
@@ -247,6 +252,7 @@ def run(pw):
 
     # ======================= telegraph =======================
     start(page, 'night-castle', 1)
+    extend(page)
     page.evaluate('()=>TONO.setP(0,0.45)')
     page.evaluate(HOLD, 0)
     page.wait_for_timeout(120)
@@ -326,6 +332,7 @@ def run(pw):
     # ======================= per-stage rules =======================
     # morning: tap the scroll, carry it home -> one clear
     start(page, 'morning-dojo', 1)
+    extend(page)
     page.evaluate('()=>TONO.setP(0,1)')
     page.wait_for_timeout(120)
     page.click('.slot[data-aim="scroll0"]')
@@ -348,13 +355,18 @@ def run(pw):
     page.evaluate(RELEASE, 0)
     assert page.evaluate('()=>TONO.G.players[0].dead') is False, 'dojo eliminated the player'
     assert page.evaluate('()=>TONO.G.players[0].p') < 0.05, 'dojo did not send the player back to the start'
-    page.click('#btnQuit')
-    page.wait_for_timeout(200)
+    # the stage's best record is kept and shown on the title again
+    page.evaluate('()=>TONO.endMatch()')
+    page.wait_for_timeout(1300)
+    page.click('#btnChangeMode')
+    page.wait_for_timeout(250)
+    assert page.evaluate('()=>document.getElementById("bestScore").textContent') == '1', 'stage best record was not saved'
 
     # noon: 60 s selectable, dango eaten, no elimination, dango banked
     start(page, 'noon-temple', 1, seconds=60)
     assert page.evaluate('()=>TONO.G.seconds') == 60, 'the 60 s limit was not applied'
     assert page.evaluate('()=>Math.round(TONO.G.timeLeft)') <= 60, 'time limit not 60 s'
+    extend(page)
     page.evaluate('()=>TONO.setP(0,1)')
     page.wait_for_timeout(120)
     page.click('.slot--dango')
@@ -380,6 +392,7 @@ def run(pw):
 
     # night: treasure points, two catches = smoke
     start(page, 'night-castle', 2)
+    extend(page)
     page.evaluate('()=>TONO.setP(0,1)')
     page.wait_for_timeout(120)
     page.click('.slot[data-aim="shuriken"]')
