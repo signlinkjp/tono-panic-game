@@ -1,4 +1,4 @@
-/* NIN×NIN — 12 language UI strings (v0.4.1: three stages + treasure book).
+/* NIN×2 — 12 language UI strings (v0.4.2: three stages + treasure book).
  * Language order follows the product brief: ja / en / zh-CN / zh-TW / ko / fr / de / es / it / pt / th / id
  *
  * v0.4.0 adds: the treasure-book label. v0.3.0 adds: the three stage cards, the warden's state badges (💤 / ❗ / 👀💢), the
